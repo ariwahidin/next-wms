@@ -9,6 +9,7 @@ import {
   Warehouse,
   Pencil,
 } from "lucide-react";
+import Select from "react-select";
 
 import api from "@/lib/api";
 import { Button } from "@/components/ui/button";
@@ -24,6 +25,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+// import { Select } from "@radix-ui/react-select";
 
 interface DeliveryHub {
   ID: number;
@@ -96,8 +98,8 @@ export default function DeliveryHubAssignment({
     } catch (error: any) {
       setLoadError(
         error?.response?.data?.message ||
-          error?.message ||
-          "Failed to load delivery hubs"
+        error?.message ||
+        "Failed to load delivery hubs"
       );
     } finally {
       setLoading(false);
@@ -227,8 +229,8 @@ export default function DeliveryHubAssignment({
     } catch (error: any) {
       setFormError(
         error?.response?.data?.message ||
-          error?.message ||
-          "Failed to create Delivery Hub"
+        error?.message ||
+        "Failed to create Delivery Hub"
       );
     } finally {
       setSaving(false);
@@ -318,10 +320,9 @@ export default function DeliveryHubAssignment({
       : selectedIds.length;
 
     setMessage(
-      `${affectedCount} DO assigned to ${
-        mode === "DIRECT"
-          ? "Direct Delivery"
-          : selectedHub!.name
+      `${affectedCount} DO assigned to ${mode === "DIRECT"
+        ? "Direct Delivery"
+        : selectedHub!.name
       }.`
     );
 
@@ -434,7 +435,62 @@ export default function DeliveryHubAssignment({
               Delivery Hub
             </Label>
 
-            <select
+
+
+            <Select
+              options={hubs.map((hub) => ({
+                value: String(hub.ID),
+                label: `${hub.code} - ${hub.name} (${hub.city})`,
+              }))}
+              value={
+                hubs
+                  .map((hub) => ({
+                    value: String(hub.ID),
+                    label: `${hub.code} - ${hub.name} (${hub.city})`,
+                  }))
+                  .find((option) => option.value === String(hubId)) || null
+              }
+              isDisabled={
+                disabled ||
+                mode !== "VIA_HUB" ||
+                loading
+              }
+              isSearchable
+              isClearable
+              placeholder="Select Delivery Hub"
+              noOptionsMessage={() => "Delivery Hub tidak ditemukan"}
+              onChange={(selectedOption) => {
+                setHubId(selectedOption?.value || "");
+                setMessage("");
+              }}
+              styles={{
+                control: (base, state) => ({
+                  ...base,
+                  minHeight: "36px",
+                  height: "36px",
+                  borderRadius: "6px",
+                  borderColor: state.isFocused ? "#2563eb" : "#d1d5db",
+                  boxShadow: "none",
+                  "&:hover": {
+                    borderColor: "#2563eb",
+                  },
+                }),
+                valueContainer: (base) => ({
+                  ...base,
+                  padding: "0 10px",
+                }),
+                indicatorsContainer: (base) => ({
+                  ...base,
+                  height: "34px",
+                }),
+                menu: (base) => ({
+                  ...base,
+                  zIndex: 50,
+                }),
+              }}
+            />
+
+            {/* <select
               className="h-9 w-full rounded-md border bg-white px-3 text-sm disabled:bg-gray-100"
               value={hubId}
               disabled={
@@ -454,7 +510,7 @@ export default function DeliveryHubAssignment({
                   {hub.code} - {hub.name} ({hub.city})
                 </option>
               ))}
-            </select>
+            </select> */}
           </div>
 
           <Button
@@ -573,9 +629,8 @@ export default function DeliveryHubAssignment({
 
                     <td className="border p-2">
                       {isViaHub
-                        ? `${item.delivery_hub_code || ""} - ${
-                            item.delivery_hub_name || ""
-                          }`
+                        ? `${item.delivery_hub_code || ""} - ${item.delivery_hub_name || ""
+                        }`
                         : "-"}
                     </td>
                   </tr>
