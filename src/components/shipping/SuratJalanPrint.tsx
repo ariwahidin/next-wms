@@ -29,6 +29,7 @@ type SJItem = {
   delivery_to_name: string;
   delivery_address: string;
   delivery_city: string;
+  qty_koli_per_do?: string;
   packages?: PackageRow[] | null;
 };
 
@@ -161,6 +162,14 @@ export default function SuratJalanPrint({
     }
   );
 
+  const grandTotalKoli = normalizedItems.reduce<number>(
+    (total, item) => {
+      const koliPerDo = Number(item.qty_koli_per_do) || 0;
+      return total + koliPerDo;
+    },
+    0
+  );
+
   return (
     <div className="sj-print bg-white text-black">
 
@@ -286,6 +295,8 @@ export default function SuratJalanPrint({
           }
         );
 
+
+
         return (
           <section
             key={`${d.outbound_no}-${i}`}
@@ -403,7 +414,7 @@ export default function SuratJalanPrint({
                     {formatNumber(subtotal.quantity)}
                   </td>
 
-                  <td></td>
+                  <td className="text-center">{!d.qty_koli_per_do ? "-" : `Koli : ${d.qty_koli_per_do}`}</td>
                 </tr>
 
               </tbody>
@@ -446,7 +457,7 @@ export default function SuratJalanPrint({
                 {formatNumber(grandTotal.quantity)}
               </td>
 
-              <td></td>
+              <td className="text-center">{!grandTotalKoli ? "-" : `Total Koli : ${grandTotalKoli}`}</td>
             </tr>
           </tbody>
 
