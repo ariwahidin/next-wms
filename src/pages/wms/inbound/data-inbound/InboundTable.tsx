@@ -1499,6 +1499,24 @@ const InboundTable = () => {
                 Import using the dedicated Furuno inbound Excel template.
               </div>
             </button>
+            <button
+              type="button"
+              onClick={() => {
+                setImportTemplateDialogOpen(false);
+                router.push("/wms/inbound/import-excel/upload-transfer-excel");
+              }}
+              className="group rounded-xl border border-blue-200 bg-blue-50/40 p-5 text-left transition-all hover:border-blue-400 hover:bg-blue-50 hover:shadow-sm"
+            >
+              <div className="mb-3 flex h-10 w-10 items-center justify-center rounded-lg bg-blue-100 text-blue-700">
+                <Upload className="h-5 w-5" />
+              </div>
+              <div className="text-sm font-semibold text-slate-900">
+                Transfer Excel Template
+              </div>
+              <div className="mt-1 text-xs leading-5 text-slate-500">
+                Import using the dedicated transfer excel template.
+              </div>
+            </button>
           </div>
 
           <DialogFooter>

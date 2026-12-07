@@ -6,10 +6,11 @@ import { AgGridReact } from "ag-grid-react";
 import { AllCommunityModule, ModuleRegistry, ColDef } from "ag-grid-community";
 import api from "@/lib/api";
 import { Button } from "@/components/ui/button";
-import { Pencil, Trash2, CheckCircle2, Circle } from "lucide-react";
+import { Pencil, Trash2, CheckCircle2, Circle, Upload } from "lucide-react";
 import useSWR, { mutate } from "swr";
 import { ChangeEvent, useCallback, useState } from "react";
 import styles from "./MasterCartonTable.module.css";
+import router from "next/router";
 
 ModuleRegistry.registerModules([AllCommunityModule]);
 
@@ -129,6 +130,24 @@ const MasterCartonTable = ({ setEditData }) => {
 
     return (
         <div style={{ width: "100%", height: "510px" }}>
+
+            <div className="justify-self-start">
+                <div className="flex items-center gap-2">
+
+
+                    <Button
+                        className="h-8 bg-green-500 mb-4 text-slate-950 hover:bg-green-600 outline-green-600"
+                        onClick={() => {
+                            router.push("/wms/master/container/import");
+                        }}
+                    >
+                        <Upload className="mr-2 w-4" />
+                        Import Excel
+                    </Button>
+
+
+                </div>
+            </div>
             <div className="justify-self-end">
                 <div className={styles.inputWrapper} style={{ marginBottom: "1rem" }}>
                     <svg
