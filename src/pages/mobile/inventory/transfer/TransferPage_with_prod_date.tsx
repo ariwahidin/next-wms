@@ -585,6 +585,8 @@ interface DestinationBlockProps {
     setSelectedDestPallet: (val: string) => void;
     destPallets: DestPallet[];
     destPalletsLoading: boolean;
+    transferProdDate: string;
+    setTransferProdDate: (val: string) => void;
 }
 
 const DestinationBlock = ({
@@ -595,6 +597,8 @@ const DestinationBlock = ({
     setSelectedDestPallet,
     destPallets,
     destPalletsLoading,
+    transferProdDate,
+    setTransferProdDate,
 }: DestinationBlockProps) => (
     <div className="space-y-3">
         <div className="space-y-1">
@@ -638,6 +642,21 @@ const DestinationBlock = ({
                 loading={destPalletsLoading}
             />
         )}
+
+        <div className="space-y-1">
+            <label className="font-semibold text-gray-700 text-sm block">
+                Production Date <span className="font-normal text-gray-400">(optional)</span>
+            </label>
+            <Input
+                type="date"
+                value={transferProdDate}
+                onChange={(e) => setTransferProdDate(e.target.value)}
+            />
+            <p className="text-xs text-gray-500">
+                Leave empty to keep the current production date. If filled, this date
+                will be applied only to the inventory included in this transfer.
+            </p>
+        </div>
     </div>
 );
 
@@ -651,6 +670,8 @@ const TransferPage = () => {
     const [scanLocation, setScanLocation] = useState("");
     const [scanPalletId, setScanPalletId] = useState("");
     const [scanLocation2, setScanLocation2] = useState("");
+    // Optional production-date override for inventory included in this transfer only.
+    const [transferProdDate, setTransferProdDate] = useState("");
     const [qtyTransfer, setQtyTransfer] = useState(0);
     const [eanTransfer, setEanTransfer] = useState("");
     const [uomTransfer, setUomTransfer] = useState("");
@@ -714,6 +735,7 @@ const TransferPage = () => {
         setFilterRecDate("all");
         setFilterItem("all");
         setFilterPallet("all");
+        setSearchTerm("");
         setSelectedKeys(new Set());
     };
 
@@ -721,6 +743,7 @@ const TransferPage = () => {
     const resetDialogState = () => {
         setScanLocation2("");
         setSelectedDestPallet("");
+        setTransferProdDate("");
     };
 
     // ── Cascade: reset downstream when upstream changes ───────────────────────────
@@ -750,9 +773,20 @@ const TransferPage = () => {
     }, [afterRecDate, filterItem]);
 
     const filteredScannedItems = useMemo(() => {
-        if (filterPallet === "all") return afterItem;
-        return afterItem.filter((i) => i.pallet === filterPallet);
-    }, [afterItem, filterPallet]);
+        // Terapkan filter dropdown terlebih dahulu.
+        const filteredByPallet = filterPallet === "all"
+            ? afterItem
+            : afterItem.filter((i) => i.pallet === filterPallet);
+
+        // Search tambahan: ItemCode, ItemName, CartonNumber, dan Pallet.
+        const keyword = searchTerm.trim().toLocaleLowerCase();
+        if (!keyword) return filteredByPallet;
+
+        return filteredByPallet.filter((item) =>
+            [item.item_code, item.item_name, item.carton_number, item.pallet]
+                .some((value) => String(value ?? "").toLocaleLowerCase().includes(keyword))
+        );
+    }, [afterItem, filterPallet, searchTerm]);
 
     // ── Dropdown options (cascade-aware) ─────────────────────────────────────────
 
@@ -1029,6 +1063,7 @@ const TransferPage = () => {
             from_pallet: searchMode === "pallet" ? scanPalletId : undefined,
             to_location: scanLocation2,
             to_pallet: selectedDestPallet || undefined,
+            prod_date: transferProdDate || undefined,
             list_inventory: filteredScannedItems,
         };
         setIsSubmit(true);
@@ -1057,6 +1092,7 @@ const TransferPage = () => {
             from_pallet: searchMode === "pallet" ? scanPalletId : undefined,
             to_location: scanLocation2,
             to_pallet: selectedDestPallet || undefined,
+            prod_date: transferProdDate || undefined,
             list_inventory: selectedItems,
         };
         setIsSubmit(true);
@@ -1097,6 +1133,7 @@ const TransferPage = () => {
             from_pallet: searchMode === "pallet" ? scanPalletId : itemSelected?.pallet,
             to_location: scanLocation2,
             to_pallet: selectedDestPallet || undefined,
+            prod_date: transferProdDate || undefined,
             qty_transfer: qtyTransfer,
             ean_transfer: eanTransfer,
             uom_transfer: uomTransfer,
@@ -1130,6 +1167,7 @@ const TransferPage = () => {
             // Reset dest state when any dialog opens
             setScanLocation2("");
             setSelectedDestPallet("");
+            setTransferProdDate("");
             setTimeout(() => {
                 document.getElementById("locationTransfer")?.focus();
                 document.getElementById("location2")?.focus();
@@ -1478,6 +1516,39 @@ const TransferPage = () => {
                             </Card>
                         )}
 
+                        {/* ── Search within filtered inventory ── */}
+                        <div className="space-y-1.5">
+                            <label htmlFor="inventory-result-search" className="text-xs font-semibold text-gray-500 uppercase tracking-wide">
+                                Search Items
+                            </label>
+                            <div className="relative">
+                                <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
+                                <Input
+                                    id="inventory-result-search"
+                                    value={searchTerm}
+                                    onChange={(e) => setSearchTerm(e.target.value)}
+                                    placeholder="Search ItemCode, ItemName, CartonNumber, Pallet..."
+                                    autoComplete="off"
+                                    className="pl-9 pr-9 bg-white"
+                                />
+                                {searchTerm && (
+                                    <button
+                                        type="button"
+                                        aria-label="Clear item search"
+                                        className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600"
+                                        onClick={() => setSearchTerm("")}
+                                    >
+                                        <XCircle size={17} />
+                                    </button>
+                                )}
+                            </div>
+                            {searchTerm.trim() && (
+                                <p className="text-xs text-gray-500">
+                                    {filteredScannedItems.length} item(s) match “{searchTerm.trim()}”
+                                </p>
+                            )}
+                        </div>
+
                         {/* ── Result Card ── */}
                         <Card>
                             <CardContent className="p-4 space-y-3">
@@ -1677,6 +1748,8 @@ const TransferPage = () => {
                             setSelectedDestPallet={setSelectedDestPallet}
                             destPallets={destPalletHook.pallets}
                             destPalletsLoading={destPalletHook.loading}
+                            transferProdDate={transferProdDate}
+                            setTransferProdDate={setTransferProdDate}
                         />
 
                         <DialogFooter>
@@ -1703,9 +1776,9 @@ const TransferPage = () => {
                         <p className="text-sm text-gray-700">
                             <strong>{transferAllLabel}</strong> will be moved to destination location?
                         </p>
-                        {activeFilterCount > 0 && (
+                        {(activeFilterCount > 0 || searchTerm.trim()) && (
                             <div className="text-xs text-blue-600 bg-blue-50 border border-blue-200 rounded px-2 py-1.5">
-                                ⚠ Active filter applied — only {filteredScannedItems.length} record(s), qty {totalQty} will be transferred.
+                                ⚠ Filter/search applied — only {filteredScannedItems.length} record(s), qty {totalQty} will be transferred.
                             </div>
                         )}
 
@@ -1719,6 +1792,8 @@ const TransferPage = () => {
                             setSelectedDestPallet={setSelectedDestPallet}
                             destPallets={destPalletHook.pallets}
                             destPalletsLoading={destPalletHook.loading}
+                            transferProdDate={transferProdDate}
+                            setTransferProdDate={setTransferProdDate}
                         />
 
                         <DialogFooter>
@@ -1763,6 +1838,8 @@ const TransferPage = () => {
                             setSelectedDestPallet={setSelectedDestPallet}
                             destPallets={destPalletHook.pallets}
                             destPalletsLoading={destPalletHook.loading}
+                            transferProdDate={transferProdDate}
+                            setTransferProdDate={setTransferProdDate}
                         />
 
                         <DialogFooter>
