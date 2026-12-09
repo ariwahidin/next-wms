@@ -1,6 +1,7 @@
+
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/router';
-import { Package, Printer, RotateCcw, Copy, ArrowLeft } from 'lucide-react';
+import { Package, Printer, RotateCcw, Copy } from 'lucide-react';
 import api from '@/lib/api';
 import { printDocument } from '@/lib/print';
 
@@ -38,7 +39,6 @@ interface PackingItem {
     package_type: string;
     package_qty: number;
 
-    // Packaging conversion data from the backend.
     qty_per_carton?: number;
     pcs_per_gross?: number;
     pcs_per_dozen?: number;
@@ -71,50 +71,41 @@ interface PrintLabel {
 // PRINT CONFIGURATION
 // =============================================
 
-// A4 portrait: 5 labels per page.
-const LABELS_PER_PAGE = 5;
-
-// Physical label dimensions.
-const LABEL_HEIGHT_MM = 50;
-const LABEL_WIDTH_MM = 200;
-
-// A4 dimensions.
+// A4
 const PAGE_WIDTH_MM = 210;
 const PAGE_HEIGHT_MM = 297;
 
-// 5mm top/left/right padding and 2mm gap between labels.
+// Label width remains fixed.
+const LABEL_WIDTH_MM = 200;
+
+// Minimum label height.
+// Actual height grows according to content.
+const LABEL_MIN_HEIGHT_MM = 50;
+
 const PAGE_PADDING_MM = 5;
 const LABEL_GAP_MM = 2;
 
-// Persist the preferred print mode between visits to this page.
 const PRINT_MODE_STORAGE_KEY = 'wms-packing-label-print-mode';
 
 // =============================================
 // HELPERS
 // =============================================
 
-const toFiniteNumber = (value: unknown, fallback = 0): number => {
+const toFiniteNumber = (
+    value: unknown,
+    fallback = 0
+): number => {
     const parsed = Number(value);
     return Number.isFinite(parsed) ? parsed : fallback;
 };
 
-/**
- * Keep quantities ungrouped to avoid ambiguity on printed labels.
- * Example: 1728 -> "1728", 1.5 -> "1.5".
- */
 const formatQuantity = (value: number): string => {
     if (!Number.isFinite(value)) return '0';
-
-    // String(number) keeps the shortest round-trippable representation.
-    // Avoid applying an arbitrary decimal rounding rule to inventory quantities.
-    // Suppress binary floating-point artifacts while preserving practical quantity precision.
     return String(Number(value.toFixed(10)));
 };
 
 const normalizePrintCopies = (value: number): number => {
     if (!Number.isFinite(value) || value <= 0) return 0;
-
-    // A copy is a physical label, so it must be a whole number.
     return Math.floor(value);
 };
 
@@ -129,10 +120,14 @@ const CartonLabelPrinter: React.FC = () => {
     const [packingItems, setPackingItems] = useState<PackingItem[]>([]);
     const [printCopies, setPrintCopies] = useState<number[]>([]);
     const [rowPrintModes, setRowPrintModes] = useState<PrintMode[]>([]);
-    const [defaultPrintMode, setDefaultPrintMode] = useState<PrintMode>('MANUAL');
+
+    const [defaultPrintMode, setDefaultPrintMode] =
+        useState<PrintMode>('MANUAL');
+
     const [settingsLoaded, setSettingsLoaded] = useState(false);
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState('');
+
     const printProcessingRef = useRef(false);
 
     // =============================================
@@ -141,7 +136,10 @@ const CartonLabelPrinter: React.FC = () => {
 
     useEffect(() => {
         try {
-            const savedMode = window.localStorage.getItem(PRINT_MODE_STORAGE_KEY);
+            const savedMode = window.localStorage.getItem(
+                PRINT_MODE_STORAGE_KEY
+            );
+
             if (
                 savedMode === 'MANUAL' ||
                 savedMode === 'PACKAGE_QTY' ||
@@ -149,8 +147,8 @@ const CartonLabelPrinter: React.FC = () => {
             ) {
                 setDefaultPrintMode(savedMode);
             }
-        } catch (storageError) {
-            console.warn('Unable to read print mode from localStorage:', storageError);
+        } catch (error) {
+            console.warn('Unable to read print mode:', error);
         } finally {
             setSettingsLoaded(true);
         }
@@ -160,11 +158,46 @@ const CartonLabelPrinter: React.FC = () => {
         if (!settingsLoaded) return;
 
         try {
-            window.localStorage.setItem(PRINT_MODE_STORAGE_KEY, defaultPrintMode);
-        } catch (storageError) {
-            console.warn('Unable to save print mode to localStorage:', storageError);
+            window.localStorage.setItem(
+                PRINT_MODE_STORAGE_KEY,
+                defaultPrintMode
+            );
+        } catch (error) {
+            console.warn('Unable to save print mode:', error);
         }
     }, [defaultPrintMode, settingsLoaded]);
+
+    // =============================================
+    // PRINT MODE CALCULATION
+    // =============================================
+
+    const getCopiesForMode = (
+        item: PackingItem,
+        mode: PrintMode
+    ): number => {
+        if (mode === 'PACKAGE_QTY') {
+            return normalizePrintCopies(
+                toFiniteNumber(item.package_qty)
+            );
+        }
+
+        if (mode === 'CARTON') {
+            const qtyScan = toFiniteNumber(
+                item.qty_scan ?? item.quantity
+            );
+
+            const qtyPerCarton = toFiniteNumber(
+                item.qty_per_carton
+            );
+
+            if (qtyScan <= 0) return 0;
+            if (qtyPerCarton <= 0) return 1;
+
+            return Math.ceil(qtyScan / qtyPerCarton);
+        }
+
+        return 1;
+    };
 
     // =============================================
     // FETCH DATA
@@ -189,12 +222,23 @@ const CartonLabelPrinter: React.FC = () => {
 
                 if (!isMounted) return;
 
-                const list: PackingItem[] = res.data.data?.list || [];
+                const list: PackingItem[] =
+                    res.data.data?.list || [];
+
                 setPackingItems(list);
-                setPrintCopies(list.map(item => getCopiesForMode(item, defaultPrintMode)));
-                setRowPrintModes(list.map(() => defaultPrintMode));
-            } catch (err) {
-                console.error('Failed to fetch packing items:', err);
+
+                setPrintCopies(
+                    list.map(item =>
+                        getCopiesForMode(item, defaultPrintMode)
+                    )
+                );
+
+                setRowPrintModes(
+                    list.map(() => defaultPrintMode)
+                );
+
+            } catch (error) {
+                console.error('Failed to fetch packing items:', error);
 
                 if (isMounted) {
                     setError('Failed to load packing items.');
@@ -211,8 +255,7 @@ const CartonLabelPrinter: React.FC = () => {
         return () => {
             isMounted = false;
         };
-        // Fetch once after localStorage preference has been loaded.
-        // Changing the default mode is handled by the explicit mode-change handler.
+
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [packing, id, settingsLoaded]);
 
@@ -222,12 +265,17 @@ const CartonLabelPrinter: React.FC = () => {
 
     const cartonMap = useMemo(() => {
         const cartons = Array.from(
-            new Set(packingItems.map(item => item.pack_ctn_no))
+            new Set(
+                packingItems.map(item => item.pack_ctn_no)
+            )
         ).sort((a, b) => {
             const numberA = Number(a);
             const numberB = Number(b);
 
-            if (Number.isFinite(numberA) && Number.isFinite(numberB)) {
+            if (
+                Number.isFinite(numberA) &&
+                Number.isFinite(numberB)
+            ) {
                 return numberA - numberB;
             }
 
@@ -235,7 +283,10 @@ const CartonLabelPrinter: React.FC = () => {
         });
 
         return new Map(
-            cartons.map((carton, index) => [carton, index + 1])
+            cartons.map((carton, index) => [
+                carton,
+                index + 1,
+            ])
         );
     }, [packingItems]);
 
@@ -243,120 +294,171 @@ const CartonLabelPrinter: React.FC = () => {
 
     // =============================================
     // LABEL DATA
-    // One API record = one preview label.
-    // Print copies are expanded separately for print view.
     // =============================================
 
     const labels = packingItems;
 
     // =============================================
-    // PRINT MODE / COPY CONFIGURATION
+    // UPDATE PRINT COPIES
     // =============================================
 
-    const getCopiesForMode = (item: PackingItem, mode: PrintMode): number => {
-        if (mode === 'PACKAGE_QTY') {
-            return normalizePrintCopies(toFiniteNumber(item.package_qty));
-        }
-
-        if (mode === 'CARTON') {
-            const qtyScan = toFiniteNumber(item.qty_scan ?? item.quantity);
-            const qtyPerCarton = toFiniteNumber(item.qty_per_carton);
-
-            if (qtyScan <= 0) return 0;
-            if (qtyPerCarton <= 0) return 1;
-
-            // Ceiling is intentional: the last label may be a partial carton.
-            return Math.ceil(qtyScan / qtyPerCarton);
-        }
-
-        return 1;
-    };
-
-    const updatePrintCopies = (index: number, value: number) => {
+    const updatePrintCopies = (
+        index: number,
+        value: number
+    ) => {
         setPrintCopies(previous => {
             const updated = [...previous];
+
             updated[index] = normalizePrintCopies(value);
+
             return updated;
         });
 
-        // Manual edits switch only this row to manual distribution.
         setRowPrintModes(previous => {
             const updated = [...previous];
+
             updated[index] = 'MANUAL';
+
             return updated;
         });
     };
 
-    const applyModeToRow = (index: number, item: PackingItem, mode: PrintMode) => {
+    const applyModeToRow = (
+        index: number,
+        item: PackingItem,
+        mode: PrintMode
+    ) => {
         setPrintCopies(previous => {
             const updated = [...previous];
+
             updated[index] = getCopiesForMode(item, mode);
+
             return updated;
         });
 
         setRowPrintModes(previous => {
             const updated = [...previous];
+
             updated[index] = mode;
+
             return updated;
         });
     };
 
     const applyModeToAll = (mode: PrintMode) => {
         setDefaultPrintMode(mode);
-        setPrintCopies(packingItems.map(item => getCopiesForMode(item, mode)));
-        setRowPrintModes(packingItems.map(() => mode));
+
+        setPrintCopies(
+            packingItems.map(item =>
+                getCopiesForMode(item, mode)
+            )
+        );
+
+        setRowPrintModes(
+            packingItems.map(() => mode)
+        );
     };
 
     const handleDefaultModeChange = (mode: PrintMode) => {
         applyModeToAll(mode);
     };
 
-    const setAllCopiesToOne = () => applyModeToAll('MANUAL');
-    const setAllCopiesToPackageQty = () => applyModeToAll('PACKAGE_QTY');
-    const setAllCopiesToCarton = () => applyModeToAll('CARTON');
+    const setAllCopiesToOne = () => {
+        applyModeToAll('MANUAL');
+    };
 
-    const getCartonRemainder = (item: PackingItem): number => {
-        const qtyScan = toFiniteNumber(item.qty_scan ?? item.quantity);
-        const qtyPerCarton = toFiniteNumber(item.qty_per_carton);
+    const setAllCopiesToPackageQty = () => {
+        applyModeToAll('PACKAGE_QTY');
+    };
 
-        if (qtyScan <= 0 || qtyPerCarton <= 0) return 0;
+    const setAllCopiesToCarton = () => {
+        applyModeToAll('CARTON');
+    };
+
+    // =============================================
+    // CARTON REMAINDER
+    // =============================================
+
+    const getCartonRemainder = (
+        item: PackingItem
+    ): number => {
+        const qtyScan = toFiniteNumber(
+            item.qty_scan ?? item.quantity
+        );
+
+        const qtyPerCarton = toFiniteNumber(
+            item.qty_per_carton
+        );
+
+        if (qtyScan <= 0 || qtyPerCarton <= 0) {
+            return 0;
+        }
+
         const remainder = qtyScan % qtyPerCarton;
+
         return remainder > 0 ? remainder : 0;
     };
 
-    const missingCartonConfigCount = packingItems.filter(item =>
-        toFiniteNumber(item.qty_scan ?? item.quantity) > 0 &&
-        toFiniteNumber(item.qty_per_carton) <= 0
+    const missingCartonConfigCount = packingItems.filter(
+        item =>
+            toFiniteNumber(item.qty_scan ?? item.quantity) > 0 &&
+            toFiniteNumber(item.qty_per_carton) <= 0
     ).length;
 
+    // =============================================
+    // TOTAL PRINT LABELS
+    // =============================================
+
     const totalPrintLabels = useMemo(() => {
-        return packingItems.reduce((total, _item, index) => {
-            return total + normalizePrintCopies(printCopies[index] ?? 1);
-        }, 0);
+        return packingItems.reduce(
+            (total, _item, index) => {
+                return (
+                    total +
+                    normalizePrintCopies(
+                        printCopies[index] ?? 1
+                    )
+                );
+            },
+            0
+        );
     }, [packingItems, printCopies]);
 
-    // Returns the quantity represented by a particular printed copy.
-    // CARTON mode uses qty_per_carton and allows a smaller final/partial carton.
+    // =============================================
+    // QUANTITY PER LABEL
+    // =============================================
+
     const getQuantityPcs = (
         item: PackingItem,
         copies: number,
         mode: PrintMode,
         copyIndex = 0
     ): number | null => {
-        const qtyScan = toFiniteNumber(item.qty_scan ?? item.quantity);
+        const qtyScan = toFiniteNumber(
+            item.qty_scan ?? item.quantity
+        );
+
         const safeCopies = normalizePrintCopies(copies);
 
         if (safeCopies <= 0) return null;
 
         if (mode === 'CARTON') {
-            const qtyPerCarton = toFiniteNumber(item.qty_per_carton);
+            const qtyPerCarton = toFiniteNumber(
+                item.qty_per_carton
+            );
+
             if (qtyPerCarton > 0) {
-                const remainingQty = Math.max(qtyScan - (copyIndex * qtyPerCarton), 0);
-                return Math.min(qtyPerCarton, remainingQty);
+                const remainingQty = Math.max(
+                    qtyScan - copyIndex * qtyPerCarton,
+                    0
+                );
+
+                return Math.min(
+                    qtyPerCarton,
+                    remainingQty
+                );
             }
         }
 
-        // Manual and Package Qty modes distribute the scanned quantity evenly.
         return qtyScan / safeCopies;
     };
 
@@ -366,41 +468,78 @@ const CartonLabelPrinter: React.FC = () => {
         mode: PrintMode,
         copyIndex = 0
     ): number | null => {
-        const qtyScan = toFiniteNumber(item.qty_scan ?? item.quantity);
-        const packageQty = toFiniteNumber(item.package_qty);
+        const qtyScan = toFiniteNumber(
+            item.qty_scan ?? item.quantity
+        );
+
+        const packageQty = toFiniteNumber(
+            item.package_qty
+        );
+
         const safeCopies = normalizePrintCopies(copies);
 
         if (safeCopies <= 0) return null;
 
         if (mode === 'CARTON') {
-            const pcsForThisLabel = getQuantityPcs(item, copies, mode, copyIndex) ?? 0;
+            const pcsForThisLabel =
+                getQuantityPcs(
+                    item,
+                    copies,
+                    mode,
+                    copyIndex
+                ) ?? 0;
 
-            // Convert this label's PCS quantity back to the item's package UOM.
-            // This also handles a partial carton without losing the remainder.
             if (qtyScan > 0) {
-                return (pcsForThisLabel * packageQty) / qtyScan;
+                return (
+                    (pcsForThisLabel * packageQty) /
+                    qtyScan
+                );
             }
+
             return 0;
         }
 
         return packageQty / safeCopies;
     };
 
-    // Expand only the print data. Preview remains one card per API record.
+    // =============================================
+    // EXPAND PRINT LABELS
+    // =============================================
+
     const printLabels = useMemo<PrintLabel[]>(() => {
         const result: PrintLabel[] = [];
 
         packingItems.forEach((item, itemIndex) => {
-            const copies = normalizePrintCopies(printCopies[itemIndex] ?? 1);
-            const mode = rowPrintModes[itemIndex] ?? 'MANUAL';
+            const copies = normalizePrintCopies(
+                printCopies[itemIndex] ?? 1
+            );
 
-            for (let copyIndex = 0; copyIndex < copies; copyIndex += 1) {
+            const mode =
+                rowPrintModes[itemIndex] ?? 'MANUAL';
+
+            for (
+                let copyIndex = 0;
+                copyIndex < copies;
+                copyIndex++
+            ) {
                 result.push({
                     item,
                     itemIndex,
                     copyIndex,
-                    quantityPcs: getQuantityPcs(item, copies, mode, copyIndex),
-                    quantityUom: getQuantityUom(item, copies, mode, copyIndex),
+
+                    quantityPcs: getQuantityPcs(
+                        item,
+                        copies,
+                        mode,
+                        copyIndex
+                    ),
+
+                    quantityUom: getQuantityUom(
+                        item,
+                        copies,
+                        mode,
+                        copyIndex
+                    ),
                 });
             }
         });
@@ -409,34 +548,16 @@ const CartonLabelPrinter: React.FC = () => {
     }, [packingItems, printCopies, rowPrintModes]);
 
     // =============================================
-    // PAGINATION
+    // GENERAL HELPERS
     // =============================================
-
-    const pages = useMemo(() => {
-        const result: PrintLabel[][] = [];
-
-        for (
-            let index = 0;
-            index < printLabels.length;
-            index += LABELS_PER_PAGE
-        ) {
-            result.push(
-                printLabels.slice(index, index + LABELS_PER_PAGE)
-            );
-        }
-
-        return result;
-    }, [printLabels]);
 
     const getUom = (item: PackingItem): string => {
         return item.package_type || item.uom_scan || '-';
     };
 
-    // =============================================
-    // GENERAL HELPERS
-    // =============================================
-
-    const formatDimension = (item: PackingItem): string => {
+    const formatDimension = (
+        item: PackingItem
+    ): string => {
         const length = toFiniteNumber(item.ctn_length);
         const width = toFiniteNumber(item.ctn_width);
         const height = toFiniteNumber(item.ctn_height);
@@ -448,11 +569,19 @@ const CartonLabelPrinter: React.FC = () => {
         return `${formatQuantity(length)} x ${formatQuantity(width)} x ${formatQuantity(height)}`;
     };
 
-    const getDeliveryName = (item: PackingItem): string => {
-        return item.deliv_to_name || item.customer_name || '-';
+    const getDeliveryName = (
+        item: PackingItem
+    ): string => {
+        return (
+            item.deliv_to_name ||
+            item.customer_name ||
+            '-'
+        );
     };
 
-    const getDeliveryAddress = (item: PackingItem): string => {
+    const getDeliveryAddress = (
+        item: PackingItem
+    ): string => {
         return [
             item.deliv_address,
             item.deliv_city,
@@ -466,9 +595,15 @@ const CartonLabelPrinter: React.FC = () => {
     // =============================================
 
     const handlePrint = async () => {
-        if (totalPrintLabels <= 0 || printProcessingRef.current) return;
+        if (
+            totalPrintLabels <= 0 ||
+            printProcessingRef.current
+        ) {
+            return;
+        }
 
         const packingNo = packingItems[0]?.packing_no;
+
         if (!packingNo) {
             setError('Packing number is not available.');
             return;
@@ -477,17 +612,15 @@ const CartonLabelPrinter: React.FC = () => {
         printProcessingRef.current = true;
 
         try {
-            // Print dialog settings should be:
-            // Paper: A4, Orientation: Portrait, Scale: 100%, Margins: None.
             await printDocument({
                 documentType: 'CARTON_LABEL_BY_ITEM',
                 documentNo: packingNo,
                 module: 'OUTBOUND',
                 printMethod: 'BROWSER',
                 printFormat: 'PDF',
-                // One print request/job; the job may contain multiple labels.
                 copyCount: 1,
             });
+
         } catch (error) {
             console.error('Carton label print error:', error);
 
@@ -496,6 +629,7 @@ const CartonLabelPrinter: React.FC = () => {
                     ? error.message
                     : 'Failed to process print request.'
             );
+
         } finally {
             printProcessingRef.current = false;
         }
@@ -537,9 +671,9 @@ const CartonLabelPrinter: React.FC = () => {
 
     return (
         <>
-            {/* =========================================
+            {/* =====================================
                 SCREEN VIEW
-            ========================================= */}
+            ===================================== */}
 
             <div className="screen-only min-h-screen bg-gray-100 p-8">
                 <div className="mx-auto max-w-6xl">
@@ -547,21 +681,19 @@ const CartonLabelPrinter: React.FC = () => {
                     {/* HEADER */}
 
                     <div className="mb-6 flex items-center justify-between gap-4">
-                        <div>
-                            <div className="flex items-center gap-3">
-                                <div className="rounded-xl bg-blue-100 p-3">
-                                    <Package className="h-7 w-7 text-blue-600" />
-                                </div>
+                        <div className="flex items-center gap-3">
+                            <div className="rounded-xl bg-blue-100 p-3">
+                                <Package className="h-7 w-7 text-blue-600" />
+                            </div>
 
-                                <div>
-                                    <h1 className="text-2xl font-bold text-gray-800">
-                                        Item Packing Label
-                                    </h1>
+                            <div>
+                                <h1 className="text-2xl font-bold text-gray-800">
+                                    Item Packing Label
+                                </h1>
 
-                                    <p className="mt-1 text-sm text-gray-500">
-                                        Individual item packing label generator
-                                    </p>
-                                </div>
+                                <p className="mt-1 text-sm text-gray-500">
+                                    Individual item packing label generator
+                                </p>
                             </div>
                         </div>
 
@@ -572,7 +704,10 @@ const CartonLabelPrinter: React.FC = () => {
                             className="flex shrink-0 items-center gap-2 rounded-lg bg-blue-600 px-6 py-3 font-semibold text-white shadow transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
                         >
                             <Printer className="h-5 w-5" />
-                            Print {totalPrintLabels > 0 ? `${totalPrintLabels} Labels` : 'Labels'}
+
+                            Print {totalPrintLabels > 0
+                                ? `${totalPrintLabels} Labels`
+                                : 'Labels'}
                         </button>
                     </div>
 
@@ -609,7 +744,7 @@ const CartonLabelPrinter: React.FC = () => {
                             </p>
 
                             <p className="mt-1 text-xs text-gray-500">
-                                {pages.length} A4 page(s), maximum 5 labels per page
+                                A4 pagination automatically adjusts to label height.
                             </p>
                         </div>
                     </div>
@@ -626,11 +761,12 @@ const CartonLabelPrinter: React.FC = () => {
                                 </p>
 
                                 <p className="mt-1 text-sm text-blue-800">
-                                    Paper: A4 Portrait | Labels per page: 5 | Label size: 200 x 50 mm
+                                    Paper: A4 Portrait | Label width: 200 mm | Minimum height: 50 mm
                                 </p>
 
                                 <p className="mt-1 text-xs text-blue-700">
-                                    In the print dialog, select A4, Portrait, Scale 100%, and Margins None.
+                                    Label height expands automatically according to content.
+                                    Print using A4, Portrait, Scale 100%, Margins None.
                                     Disable browser headers and footers.
                                 </p>
                             </div>
@@ -640,6 +776,7 @@ const CartonLabelPrinter: React.FC = () => {
                     {/* PRINT COPY CONTROLS */}
 
                     <div className="mb-6 rounded-xl border bg-white p-5 shadow-sm">
+
                         <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
                             <div>
                                 <h2 className="font-semibold text-gray-800">
@@ -652,16 +789,30 @@ const CartonLabelPrinter: React.FC = () => {
                             </div>
 
                             <div className="flex flex-wrap items-end gap-2">
+
                                 <label className="flex flex-col gap-1 text-xs font-medium text-gray-600">
                                     Default Print Mode
+
                                     <select
                                         value={defaultPrintMode}
-                                        onChange={event => handleDefaultModeChange(event.target.value as PrintMode)}
+                                        onChange={event =>
+                                            handleDefaultModeChange(
+                                                event.target.value as PrintMode
+                                            )
+                                        }
                                         className="min-w-[190px] rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm font-semibold text-gray-800 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
                                     >
-                                        <option value="MANUAL">Manual / 1 Copy</option>
-                                        <option value="PACKAGE_QTY">Package Qty</option>
-                                        <option value="CARTON">Carton</option>
+                                        <option value="MANUAL">
+                                            Manual / 1 Copy
+                                        </option>
+
+                                        <option value="PACKAGE_QTY">
+                                            Package Qty
+                                        </option>
+
+                                        <option value="CARTON">
+                                            Carton
+                                        </option>
                                     </select>
                                 </label>
 
@@ -691,8 +842,11 @@ const CartonLabelPrinter: React.FC = () => {
                                     <Package className="h-4 w-4" />
                                     All = Carton
                                 </button>
+
                             </div>
                         </div>
+
+                        {/* TABLE */}
 
                         <div className="overflow-x-auto">
                             <table className="w-full min-w-[1100px] text-sm">
@@ -711,126 +865,144 @@ const CartonLabelPrinter: React.FC = () => {
                                 </thead>
 
                                 <tbody>
-                                    {packingItems.map((item, index) => (
-                                        <tr
-                                            key={`${item.pack_ctn_no}-${item.item_code}-${index}`}
-                                            className="border-b last:border-0"
-                                        >
-                                            <td className="px-3 py-3 font-semibold text-gray-700">
-                                                LABEL #{index + 1}
-                                                <div className="mt-1 text-xs font-normal text-gray-400">
-                                                    Carton {cartonMap.get(item.pack_ctn_no) || 1} of {totalCartons}
-                                                </div>
-                                            </td>
+                                    {packingItems.map((item, index) => {
+                                        const copies = printCopies[index] ?? 1;
+                                        const mode = rowPrintModes[index] ?? 'MANUAL';
 
-                                            <td className="px-3 py-3 font-medium text-gray-800">
-                                                {item.item_code}
-                                                <div className="mt-1 text-xs text-gray-500">
-                                                    {getUom(item)}
-                                                </div>
-                                            </td>
+                                        const qtyPerLabel = getQuantityPcs(
+                                            item,
+                                            copies,
+                                            mode,
+                                            0
+                                        );
 
-                                            <td className="px-3 py-3 text-right tabular-nums">
-                                                {formatQuantity(
-                                                    toFiniteNumber(item.qty_scan ?? item.quantity)
-                                                )}
-                                            </td>
+                                        const qtyUomPerLabel = getQuantityUom(
+                                            item,
+                                            copies,
+                                            mode,
+                                            0
+                                        );
 
-                                            <td className="px-3 py-3 text-right tabular-nums">
-                                                {formatQuantity(
-                                                    toFiniteNumber(item.package_qty)
-                                                )}
-                                            </td>
+                                        return (
+                                            <tr
+                                                key={`${item.pack_ctn_no}-${item.item_code}-${index}`}
+                                                className="border-b last:border-0"
+                                            >
+                                                <td className="px-3 py-3 font-semibold text-gray-700">
+                                                    LABEL #{index + 1}
 
-                                            <td className="px-3 py-3 text-right tabular-nums">
-                                                {toFiniteNumber(item.qty_per_carton) > 0
-                                                    ? formatQuantity(toFiniteNumber(item.qty_per_carton))
-                                                    : '-'}
-                                            </td>
+                                                    <div className="mt-1 text-xs font-normal text-gray-400">
+                                                        Carton {cartonMap.get(item.pack_ctn_no) || 1} of {totalCartons}
+                                                    </div>
+                                                </td>
 
-                                            <td className="px-3 py-3 text-right font-semibold tabular-nums text-gray-800">
-                                                {(() => {
-                                                    const copies = printCopies[index] ?? 1;
-                                                    const mode = rowPrintModes[index] ?? 'MANUAL';
-                                                    const qtyPerLabel = getQuantityPcs(item, copies, mode, 0);
+                                                <td className="px-3 py-3 font-medium text-gray-800">
+                                                    {item.item_code}
 
-                                                    return qtyPerLabel === null
-                                                        ? '-'
-                                                        : formatQuantity(qtyPerLabel);
-                                                })()}
-                                            </td>
+                                                    <div className="mt-1 text-xs text-gray-500">
+                                                        {getUom(item)}
+                                                    </div>
+                                                </td>
 
-                                            <td className="px-3 py-3 text-right font-semibold tabular-nums text-gray-800">
-                                                {(() => {
-                                                    const copies = printCopies[index] ?? 1;
-                                                    const mode = rowPrintModes[index] ?? 'MANUAL';
-                                                    const qtyUomPerLabel = getQuantityUom(item, copies, mode, 0);
-
-                                                    return qtyUomPerLabel === null
-                                                        ? '-'
-                                                        : formatQuantity(qtyUomPerLabel);
-                                                })()}
-                                            </td>
-
-                                            <td className="px-3 py-3 text-center">
-                                                <input
-                                                    type="number"
-                                                    min="0"
-                                                    step="1"
-                                                    inputMode="numeric"
-                                                    value={printCopies[index] ?? 1}
-                                                    onChange={event =>
-                                                        updatePrintCopies(
-                                                            index,
-                                                            Number(event.target.value)
-                                                        )
-                                                    }
-                                                    className="w-24 rounded-md border border-gray-300 px-3 py-2 text-center font-semibold tabular-nums outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
-                                                    aria-label={`Print copies for label ${index + 1}`}
-                                                />
-                                                {(rowPrintModes[index] ?? 'MANUAL') === 'CARTON' &&
-                                                    getCartonRemainder(item) > 0 && (
-                                                        <p className="mt-1 whitespace-nowrap text-[11px] text-amber-700">
-                                                            Last carton: {formatQuantity(getCartonRemainder(item))} PCS
-                                                        </p>
+                                                <td className="px-3 py-3 text-right tabular-nums">
+                                                    {formatQuantity(
+                                                        toFiniteNumber(item.qty_scan ?? item.quantity)
                                                     )}
-                                            </td>
+                                                </td>
 
-                                            <td className="px-3 py-3 text-right">
-                                                <div className="flex justify-end gap-2">
-                                                    <button
-                                                        type="button"
-                                                        onClick={() => applyModeToRow(index, item, 'CARTON')}
-                                                        disabled={toFiniteNumber(item.qty_per_carton) <= 0}
-                                                        title={toFiniteNumber(item.qty_per_carton) > 0 ? 'Calculate copies using quantity per carton' : 'qty_per_carton is not available for this item'}
-                                                        className="whitespace-nowrap rounded-md border border-indigo-200 bg-indigo-50 px-3 py-2 text-xs font-semibold text-indigo-700 hover:bg-indigo-100 disabled:cursor-not-allowed disabled:opacity-40"
-                                                    >
-                                                        Carton
-                                                    </button>
-                                                    <button
-                                                        type="button"
-                                                        onClick={() => applyModeToRow(index, item, 'PACKAGE_QTY')}
-                                                        className="whitespace-nowrap rounded-md border border-blue-200 bg-blue-50 px-3 py-2 text-xs font-semibold text-blue-700 hover:bg-blue-100"
-                                                    >
-                                                        Package Qty
-                                                    </button>
-                                                </div>
-                                            </td>
-                                        </tr>
-                                    ))}
+                                                <td className="px-3 py-3 text-right tabular-nums">
+                                                    {formatQuantity(
+                                                        toFiniteNumber(item.package_qty)
+                                                    )}
+                                                </td>
+
+                                                <td className="px-3 py-3 text-right tabular-nums">
+                                                    {toFiniteNumber(item.qty_per_carton) > 0
+                                                        ? formatQuantity(toFiniteNumber(item.qty_per_carton))
+                                                        : '-'}
+                                                </td>
+
+                                                <td className="px-3 py-3 text-right font-semibold tabular-nums">
+                                                    {qtyPerLabel === null
+                                                        ? '-'
+                                                        : formatQuantity(qtyPerLabel)}
+                                                </td>
+
+                                                <td className="px-3 py-3 text-right font-semibold tabular-nums">
+                                                    {qtyUomPerLabel === null
+                                                        ? '-'
+                                                        : formatQuantity(qtyUomPerLabel)}
+                                                </td>
+
+                                                <td className="px-3 py-3 text-center">
+                                                    <input
+                                                        type="number"
+                                                        min="0"
+                                                        step="1"
+                                                        inputMode="numeric"
+                                                        value={copies}
+                                                        onChange={event =>
+                                                            updatePrintCopies(
+                                                                index,
+                                                                Number(event.target.value)
+                                                            )
+                                                        }
+                                                        className="w-24 rounded-md border border-gray-300 px-3 py-2 text-center font-semibold tabular-nums outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
+                                                        aria-label={`Print copies for label ${index + 1}`}
+                                                    />
+
+                                                    {mode === 'CARTON' &&
+                                                        getCartonRemainder(item) > 0 && (
+                                                            <p className="mt-1 whitespace-nowrap text-[11px] text-amber-700">
+                                                                Last carton: {formatQuantity(getCartonRemainder(item))} PCS
+                                                            </p>
+                                                        )}
+                                                </td>
+
+                                                <td className="px-3 py-3 text-right">
+                                                    <div className="flex justify-end gap-2">
+                                                        <button
+                                                            type="button"
+                                                            onClick={() =>
+                                                                applyModeToRow(index, item, 'CARTON')
+                                                            }
+                                                            disabled={
+                                                                toFiniteNumber(item.qty_per_carton) <= 0
+                                                            }
+                                                            title="Calculate copies using quantity per carton"
+                                                            className="whitespace-nowrap rounded-md border border-indigo-200 bg-indigo-50 px-3 py-2 text-xs font-semibold text-indigo-700 hover:bg-indigo-100 disabled:cursor-not-allowed disabled:opacity-40"
+                                                        >
+                                                            Carton
+                                                        </button>
+
+                                                        <button
+                                                            type="button"
+                                                            onClick={() =>
+                                                                applyModeToRow(index, item, 'PACKAGE_QTY')
+                                                            }
+                                                            className="whitespace-nowrap rounded-md border border-blue-200 bg-blue-50 px-3 py-2 text-xs font-semibold text-blue-700 hover:bg-blue-100"
+                                                        >
+                                                            Package Qty
+                                                        </button>
+                                                    </div>
+                                                </td>
+                                            </tr>
+                                        );
+                                    })}
                                 </tbody>
                             </table>
                         </div>
 
                         {missingCartonConfigCount > 0 && (
                             <p className="mt-3 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
-                                {missingCartonConfigCount} item(s) do not have a valid qty_per_carton. Carton mode keeps those items at 1 copy until the packaging data is available.
+                                {missingCartonConfigCount} item(s) do not have a valid qty_per_carton.
+                                Carton mode keeps those items at 1 copy until packaging data is available.
                             </p>
                         )}
 
                         <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t pt-4">
                             <p className="text-sm text-gray-500">
-                                0 = do not print. Carton mode automatically creates a partial final carton when needed.
+                                0 = do not print. Carton mode automatically creates a partial final carton.
                                 Default Print Mode is saved in this browser.
                             </p>
 
@@ -851,55 +1023,64 @@ const CartonLabelPrinter: React.FC = () => {
                         </h2>
 
                         <p className="mt-1 text-sm text-gray-500">
-                            Preview shows the first generated label for each item. Print output expands all copies, including a partial final carton.
+                            Preview shows the first generated label for each item.
+                            Print output expands all configured copies.
+                            Label height adjusts automatically to its content.
                         </p>
                     </div>
 
                     <div className="space-y-4">
-                        {labels.map((item, index) => (
-                            <div
-                                key={`${item.pack_ctn_no}-${item.item_code}-${index}`}
-                                className="mx-auto max-w-4xl rounded-lg border border-gray-300 bg-white p-4 shadow-sm"
-                            >
-                                <div className="mb-3 flex items-center justify-between">
-                                    <span className="text-xs font-semibold text-gray-500">
-                                        LABEL #{index + 1}
-                                    </span>
+                        {labels.map((item, index) => {
+                            const copies = printCopies[index] ?? 1;
+                            const mode = rowPrintModes[index] ?? 'MANUAL';
 
-                                    <div className="flex items-center gap-3">
-                                        <span className="text-xs text-gray-400">
-                                            Carton {cartonMap.get(item.pack_ctn_no) || 1} of {totalCartons}
+                            return (
+                                <div
+                                    key={`${item.pack_ctn_no}-${item.item_code}-${index}`}
+                                    className="mx-auto max-w-4xl rounded-lg border border-gray-300 bg-white p-4 shadow-sm"
+                                >
+                                    <div className="mb-3 flex items-center justify-between">
+                                        <span className="text-xs font-semibold text-gray-500">
+                                            LABEL #{index + 1}
                                         </span>
 
-                                        <span className="rounded-full bg-blue-50 px-2.5 py-1 text-xs font-semibold text-blue-700">
-                                            {normalizePrintCopies(printCopies[index] ?? 1)} copies · {rowPrintModes[index] ?? 'MANUAL'}
-                                        </span>
+                                        <div className="flex items-center gap-3">
+                                            <span className="text-xs text-gray-400">
+                                                Carton {cartonMap.get(item.pack_ctn_no) || 1} of {totalCartons}
+                                            </span>
+
+                                            <span className="rounded-full bg-blue-50 px-2.5 py-1 text-xs font-semibold text-blue-700">
+                                                {normalizePrintCopies(copies)} copies · {mode}
+                                            </span>
+                                        </div>
+                                    </div>
+
+                                    <div className="rounded border border-gray-300 p-3">
+                                        <LabelContent
+                                            item={item}
+                                            copyNumber={1}
+                                            totalCopies={normalizePrintCopies(copies)}
+                                            formatDimension={formatDimension}
+                                            getDeliveryName={getDeliveryName}
+                                            getDeliveryAddress={getDeliveryAddress}
+                                            quantityPcs={getQuantityPcs(
+                                                item,
+                                                copies,
+                                                mode,
+                                                0
+                                            )}
+                                            quantityUom={getQuantityUom(
+                                                item,
+                                                copies,
+                                                mode,
+                                                0
+                                            )}
+                                            getUom={getUom}
+                                        />
                                     </div>
                                 </div>
-
-                                <LabelContent
-                                    item={item}
-                                    copyNumber={1}
-                                    totalCopies={normalizePrintCopies(printCopies[index] ?? 1)}
-                                    formatDimension={formatDimension}
-                                    getDeliveryName={getDeliveryName}
-                                    getDeliveryAddress={getDeliveryAddress}
-                                    quantityPcs={getQuantityPcs(
-                                        item,
-                                        printCopies[index] ?? 1,
-                                        rowPrintModes[index] ?? 'MANUAL',
-                                        0
-                                    )}
-                                    quantityUom={getQuantityUom(
-                                        item,
-                                        printCopies[index] ?? 1,
-                                        rowPrintModes[index] ?? 'MANUAL',
-                                        0
-                                    )}
-                                    getUom={getUom}
-                                />
-                            </div>
-                        ))}
+                            );
+                        })}
 
                         {!labels.length && (
                             <div className="rounded-xl border bg-white p-12 text-center text-gray-500">
@@ -910,44 +1091,39 @@ const CartonLabelPrinter: React.FC = () => {
                 </div>
             </div>
 
-            {/* =========================================
+            {/* =====================================
                 PRINT VIEW
-                Every configured copy becomes one physical label.
-            ========================================= */}
+                No fixed page grouping.
+                Browser automatically paginates
+                according to actual label height.
+            ===================================== */}
 
             <div className="print-only">
-                {pages.map((page, pageIndex) => (
+                {printLabels.map(printLabel => (
                     <div
-                        className="print-page"
-                        key={`print-page-${pageIndex}`}
+                        className="label-container"
+                        key={`${printLabel.itemIndex}-${printLabel.copyIndex}`}
                     >
-                        {page.map(printLabel => (
-                            <div
-                                className="label-container"
-                                key={`${printLabel.itemIndex}-${printLabel.copyIndex}`}
-                            >
-                                <LabelContent
-                                    item={printLabel.item}
-                                    copyNumber={printLabel.copyIndex + 1}
-                                    totalCopies={normalizePrintCopies(
-                                        printCopies[printLabel.itemIndex] ?? 1
-                                    )}
-                                    formatDimension={formatDimension}
-                                    getDeliveryName={getDeliveryName}
-                                    getDeliveryAddress={getDeliveryAddress}
-                                    quantityPcs={printLabel.quantityPcs}
-                                    quantityUom={printLabel.quantityUom}
-                                    getUom={getUom}
-                                />
-                            </div>
-                        ))}
+                        <LabelContent
+                            item={printLabel.item}
+                            copyNumber={printLabel.copyIndex + 1}
+                            totalCopies={normalizePrintCopies(
+                                printCopies[printLabel.itemIndex] ?? 1
+                            )}
+                            formatDimension={formatDimension}
+                            getDeliveryName={getDeliveryName}
+                            getDeliveryAddress={getDeliveryAddress}
+                            quantityPcs={printLabel.quantityPcs}
+                            quantityUom={printLabel.quantityUom}
+                            getUom={getUom}
+                        />
                     </div>
                 ))}
             </div>
 
-            {/* =========================================
+            {/* =====================================
                 PRINT CSS
-            ========================================= */}
+            ===================================== */}
 
             <style jsx global>{`
                 .print-only {
@@ -985,63 +1161,39 @@ const CartonLabelPrinter: React.FC = () => {
 
                     .print-only {
                         display: block !important;
-                        width: ${PAGE_WIDTH_MM}mm !important;
-                        margin: 0 !important;
-                        padding: 0 !important;
-                    }
 
-                    /*
-                     * Physical A4 page:
-                     * 210mm wide x 297mm high.
-                     * 5mm left/right padding gives 200mm label width.
-                     */
-                    .print-page {
                         width: ${PAGE_WIDTH_MM}mm !important;
-                        height: ${PAGE_HEIGHT_MM}mm !important;
-                        min-height: ${PAGE_HEIGHT_MM}mm !important;
-                        max-height: ${PAGE_HEIGHT_MM}mm !important;
 
                         margin: 0 !important;
                         padding: ${PAGE_PADDING_MM}mm !important;
 
-                        display: grid !important;
-                        grid-template-columns: ${LABEL_WIDTH_MM}mm !important;
-                        grid-template-rows: repeat(${LABELS_PER_PAGE}, ${LABEL_HEIGHT_MM}mm) !important;
-
-                        column-gap: 0 !important;
-                        row-gap: ${LABEL_GAP_MM}mm !important;
-
-                        align-content: start !important;
-                        justify-content: start !important;
-
-                        overflow: hidden !important;
-                        background: #fff !important;
-
-                        page-break-after: always !important;
-                        break-after: page !important;
-                    }
-
-                    .print-page:last-child {
-                        page-break-after: auto !important;
-                        break-after: auto !important;
+                        overflow: visible !important;
                     }
 
                     /*
-                     * Each physical label is exactly 200mm x 50mm.
-                     * Avoid flex shrinking or grid item stretching.
+                     * DYNAMIC LABEL HEIGHT
+                     *
+                     * Width: fixed 200mm.
+                     * Minimum height: 50mm.
+                     * Actual height: determined by content.
                      */
+
                     .label-container {
+                        display: block !important;
+
                         width: ${LABEL_WIDTH_MM}mm !important;
-                        height: ${LABEL_HEIGHT_MM}mm !important;
                         min-width: ${LABEL_WIDTH_MM}mm !important;
                         max-width: ${LABEL_WIDTH_MM}mm !important;
-                        min-height: ${LABEL_HEIGHT_MM}mm !important;
-                        max-height: ${LABEL_HEIGHT_MM}mm !important;
 
-                        margin: 0 !important;
+                        min-height: ${LABEL_MIN_HEIGHT_MM}mm !important;
+                        height: auto !important;
+                        max-height: none !important;
+
+                        margin: 0 0 ${LABEL_GAP_MM}mm 0 !important;
                         padding: 2mm !important;
 
-                        overflow: hidden !important;
+                        overflow: visible !important;
+
                         border: 1px solid #000 !important;
 
                         background: #fff !important;
@@ -1049,45 +1201,86 @@ const CartonLabelPrinter: React.FC = () => {
 
                         font-family: Arial, sans-serif !important;
 
-                        break-inside: avoid !important;
+                        /*
+                         * Keep each label together whenever
+                         * the label fits within the printable page.
+                         */
+
+                        break-inside: avoid-page !important;
                         page-break-inside: avoid !important;
+
+                        flex-shrink: 0 !important;
                     }
+
+                    /*
+                     * HEADER
+                     */
 
                     .label-container .label-header {
                         display: grid !important;
-                        grid-template-columns: 32mm 1fr !important;
+
+                        grid-template-columns: 32mm minmax(0, 1fr) !important;
+
+                        gap: 2mm !important;
 
                         border-bottom: 1px solid #999 !important;
+
                         padding-bottom: 2mm !important;
+
                         min-height: 11mm !important;
+
+                        align-items: start !important;
                     }
 
                     .label-container .label-header-title {
                         font-size: 10pt !important;
                         font-weight: bold !important;
+
+                        overflow-wrap: anywhere !important;
                     }
 
                     .label-container .label-customer {
+                        min-width: 0 !important;
+
                         font-size: 9pt !important;
-                        line-height: 1.3 !important;
+                        line-height: 1.4 !important;
+
+                        white-space: normal !important;
+                        overflow-wrap: anywhere !important;
+                        word-break: normal !important;
                     }
 
                     .label-container .label-customer-name {
                         font-size: 10pt !important;
                         font-weight: bold !important;
                         text-transform: uppercase !important;
+
+                        white-space: normal !important;
+                        overflow-wrap: anywhere !important;
                     }
+
+                    /*
+                     * CARTON INFORMATION
+                     */
 
                     .label-container .label-info {
                         display: grid !important;
-                        grid-template-columns: 1fr 1fr 1fr !important;
+
+                        grid-template-columns:
+                            minmax(0, 1fr)
+                            minmax(0, 1fr)
+                            minmax(0, 1fr) !important;
+
+                        gap: 2mm !important;
+
                         align-items: center !important;
 
                         border-bottom: 1px solid #999 !important;
+
                         padding: 2mm 0 !important;
 
                         font-size: 9pt !important;
-                        font-weight: bold !important;
+                        line-height: 1.4 !important;
                     }
 
                     .label-container .label-info-center {
@@ -1096,37 +1289,79 @@ const CartonLabelPrinter: React.FC = () => {
 
                     .label-container .label-info-right {
                         text-align: right !important;
+
+                        overflow-wrap: anywhere !important;
                     }
+
+                    /*
+                     * DIMENSION AND WEIGHT
+                     */
 
                     .label-container .label-dimension {
                         display: grid !important;
-                        grid-template-columns: 2fr 1fr !important;
+
+                        grid-template-columns:
+                            minmax(0, 2fr)
+                            minmax(0, 1fr) !important;
+
+                        gap: 3mm !important;
 
                         border-bottom: 1px solid #999 !important;
+
                         padding: 2mm 0 !important;
 
                         font-size: 9pt !important;
+                        line-height: 1.4 !important;
                     }
+
+                    /*
+                     * ITEM TABLE
+                     */
 
                     .label-container .label-table-header,
                     .label-container .label-table-value {
                         display: grid !important;
-                        grid-template-columns: 1.6fr 1.4fr 0.7fr 0.7fr 0.5fr !important;
+
+                        grid-template-columns:
+                            minmax(0, 1.6fr)
+                            minmax(0, 1.4fr)
+                            minmax(0, 0.7fr)
+                            minmax(0, 0.7fr)
+                            minmax(0, 0.5fr) !important;
+
+                        column-gap: 2mm !important;
                     }
 
                     .label-container .label-table-header {
                         border-bottom: 1px solid #999 !important;
+
                         padding: 1.5mm 0 !important;
 
                         font-size: 9pt !important;
                         font-weight: bold !important;
+                        line-height: 1.4 !important;
                     }
 
                     .label-container .label-table-value {
                         padding: 1.5mm 0 !important;
 
                         font-size: 9pt !important;
-                        line-height: 1.3 !important;
+                        line-height: 1.4 !important;
+                    }
+
+                    /*
+                     * Prevent grid content from forcing
+                     * columns outside the label width.
+                     */
+
+                    .label-container .label-table-header > div,
+                    .label-container .label-table-value > div {
+                        min-width: 0 !important;
+
+                        white-space: normal !important;
+
+                        overflow-wrap: anywhere !important;
+                        word-break: normal !important;
                     }
 
                     .label-container .label-bold {
@@ -1135,8 +1370,20 @@ const CartonLabelPrinter: React.FC = () => {
 
                     .label-container .label-uom {
                         margin-top: 1mm !important;
+
                         font-size: 9pt !important;
                         font-weight: bold !important;
+
+                        overflow-wrap: anywhere !important;
+                    }
+
+                    /*
+                     * Never clip label content.
+                     */
+
+                    .label-container,
+                    .label-container * {
+                        max-height: none !important;
                     }
                 }
             `}</style>
@@ -1161,6 +1408,7 @@ interface LabelContentProps {
 
     quantityPcs: number | null;
     quantityUom: number | null;
+
     getUom: (item: PackingItem) => string;
 }
 
@@ -1180,7 +1428,8 @@ const LabelContent: React.FC<LabelContentProps> = ({
     getUom,
 }) => {
     return (
-        <div className="h-full w-full text-black">
+        <div className="label-content w-full text-black">
+
             {/* DELIVERY TO */}
 
             <div className="label-header grid grid-cols-[32%_68%] border-b border-gray-400 pb-2">
@@ -1264,17 +1513,22 @@ const LabelContent: React.FC<LabelContentProps> = ({
                 </div>
 
                 <div>
-                    {quantityPcs === null ? '-' : formatQuantity(quantityPcs)}
+                    {quantityPcs === null
+                        ? '-'
+                        : formatQuantity(quantityPcs)}
                 </div>
 
                 <div>
-                    {quantityUom === null ? '-' : formatQuantity(quantityUom)}
+                    {quantityUom === null
+                        ? '-'
+                        : formatQuantity(quantityUom)}
                 </div>
 
-                <div>
+                <div className="label-uom">
                     {getUom(item)}
                 </div>
             </div>
+
         </div>
     );
 };
