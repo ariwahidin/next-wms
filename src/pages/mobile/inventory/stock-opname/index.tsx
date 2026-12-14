@@ -60,8 +60,10 @@ export default function StockOpnamePage() {
   const [error, setError] = useState<string | null>(null);
   const router = useRouter();
 
+
   const handleSearch = async (code: string) => {
     const trimmed = code.trim();
+
     if (trimmed.length < 3) {
       setError("Minimum 3 characters");
       return;
@@ -69,22 +71,45 @@ export default function StockOpnamePage() {
 
     setLoading(true);
     setError(null);
+    setData([]);
+
     try {
       const res = await api.get("/stock-take/summary", {
         params: { code: trimmed },
         withCredentials: true,
       });
-      if (res.data.success) {
-        setData(res.data.data);
+
+      if (res.data?.success) {
+        const result = Array.isArray(res.data.data)
+          ? res.data.data
+          : [];
+
+        setData(result);
         setSubmittedCode(trimmed);
+      } else {
+        setError(res.data?.message || "No stock take found.");
       }
-    } catch (err) {
+    } catch (err: any) {
       console.error("Fetch failed:", err);
-      setError("Failed to fetch data");
+
+      const status = err?.response?.status;
+      const responseData = err?.response?.data;
+
+      if (status === 404) {
+        setData([]);
+        setSubmittedCode(trimmed);
+      } else {
+        setError(
+          responseData?.message ||
+          responseData?.error ||
+          "Failed to fetch data"
+        );
+      }
     } finally {
       setLoading(false);
     }
   };
+
 
   const handleReset = () => {
     setSubmittedCode(null);
@@ -93,7 +118,7 @@ export default function StockOpnamePage() {
     setError(null);
   };
 
-// ─── Step 1: no scan yet — show scan/input form ─────────────────────────
+  // ─── Step 1: no scan yet — show scan/input form ─────────────────────────
   if (!submittedCode) {
     return (
       <>

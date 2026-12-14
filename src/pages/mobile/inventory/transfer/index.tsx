@@ -575,6 +575,84 @@ function useDestPallets(location: string) {
     return { pallets, loading, fetched, fetch };
 }
 
+
+// ─── Master lookup types & field ──────────────────────────────────────────────
+interface MasterLocation {
+    location_code: string;
+    whs_code?: string;
+    owner_code?: string;
+    area?: string;
+    is_active: boolean;
+    is_pickable?: boolean;
+}
+
+interface MasterProduct {
+    item_code: string;
+    item_name?: string;
+    gmc?: string;
+    unit_model?: string;
+    owner_code?: string;
+}
+
+interface MasterLookupFieldProps<T> {
+    label: string;
+    placeholder: string;
+    value: string;
+    options: T[];
+    loading?: boolean;
+    getValue: (item: T) => string;
+    getLabel: (item: T) => string;
+    getDescription?: (item: T) => string;
+    onSelect: (item: T) => void;
+    onValueChange: (value: string) => void;
+    onClear?: () => void;
+}
+
+function MasterLookupField<T>({ label, placeholder, value, options, loading = false, getValue, getLabel, getDescription, onSelect, onValueChange, onClear }: MasterLookupFieldProps<T>) {
+    const [open, setOpen] = useState(false);
+    const [query, setQuery] = useState("");
+    const filtered = useMemo(() => {
+        const q = query.trim().toLowerCase();
+        if (!q) return options;
+        return options.filter((item) => `${getValue(item)} ${getLabel(item)} ${getDescription?.(item) ?? ""}`.toLowerCase().includes(q));
+    }, [options, query, getValue, getLabel, getDescription]);
+
+    return (
+        <div className="space-y-1">
+            <label className="font-semibold text-gray-700 text-sm block">{label}</label>
+            <div className="flex items-center gap-2">
+                <Input
+                    value={value}
+                    placeholder={placeholder}
+                    autoComplete="off"
+                    onChange={(e) => onValueChange(e.target.value)}
+                    onKeyDown={(e) => { if (e.key === "Enter") e.preventDefault(); }}
+                    className="min-w-0 flex-1"
+                />
+                <Button type="button" variant="outline" size="icon" className="shrink-0" onClick={() => { setQuery(""); setOpen(true); }} aria-label={`Browse ${label || "master"}`} title="Browse master">
+                    <Search className="h-4 w-4" />
+                </Button>
+                {value && onClear && <Button type="button" variant="ghost" size="icon" className="shrink-0" onClick={onClear} aria-label="Clear input"><XCircle className="h-4 w-4" /></Button>}
+            </div>
+            <Dialog open={open} onOpenChange={setOpen}>
+                <DialogContent className="bg-white max-w-md">
+                    <DialogHeader><DialogTitle>{label} — Master</DialogTitle></DialogHeader>
+                    <Input autoFocus placeholder="Search code or description..." value={query} onChange={(e) => setQuery(e.target.value)} />
+                    <div className="max-h-[55vh] overflow-y-auto border rounded-md divide-y">
+                        {loading ? <div className="p-4 text-sm text-center text-gray-500">Loading master data...</div> : filtered.length === 0 ? <div className="p-4 text-sm text-center text-gray-500">No matching master data.</div> : filtered.map((item, index) => (
+                            <button key={`${getValue(item)}-${index}`} type="button" className="w-full p-3 text-left hover:bg-gray-50 flex items-start gap-2" onClick={() => { onSelect(item); setOpen(false); }}>
+                                <div className="min-w-0 flex-1"><div className="font-mono text-sm font-semibold text-gray-900 break-all">{getValue(item)}</div><div className="text-xs text-gray-600 mt-0.5">{getLabel(item)}</div>{getDescription?.(item) && <div className="text-xs text-gray-400 mt-0.5">{getDescription(item)}</div>}</div>
+                                {value === getValue(item) && <Check className="h-4 w-4 text-blue-600 shrink-0" />}
+                            </button>
+                        ))}
+                    </div>
+                    <DialogFooter><Button type="button" variant="outline" onClick={() => setOpen(false)}>Close</Button></DialogFooter>
+                </DialogContent>
+            </Dialog>
+        </div>
+    );
+}
+
 // ─── Destination Block Component ─────────────────────────────────────────────
 
 interface DestinationBlockProps {
@@ -587,6 +665,8 @@ interface DestinationBlockProps {
     destPalletsLoading: boolean;
     transferProdDate: string;
     setTransferProdDate: (val: string) => void;
+    locationOptions: MasterLocation[];
+    masterLoading: boolean;
 }
 
 const DestinationBlock = ({
@@ -599,33 +679,20 @@ const DestinationBlock = ({
     destPalletsLoading,
     transferProdDate,
     setTransferProdDate,
+    locationOptions,
+    masterLoading,
 }: DestinationBlockProps) => (
     <div className="space-y-3">
         <div className="space-y-1">
-            <label className="font-semibold text-gray-700 text-sm block">Destination Location :</label>
-            <div className="relative">
-                <Input
-                    id={inputId}
-                    autoComplete="off"
-                    placeholder="Entry destination location..."
-                    value={scanLocation2}
-                    onChange={(e) => setScanLocation2(e.target.value)}
-                    autoFocus
-                />
-                {scanLocation2 && (
-                    <button
-                        type="button"
-                        className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600"
-                        onClick={() => {
-                            setScanLocation2("");
-                            setSelectedDestPallet("");
-                            document.getElementById(inputId)?.focus();
-                        }}
-                    >
-                        <XCircle size={18} />
-                    </button>
-                )}
-            </div>
+            <MasterLookupField<MasterLocation>
+                label="Destination Location :" placeholder="Select destination from master..." value={scanLocation2}
+                options={locationOptions} loading={masterLoading}
+                getValue={(x) => x.location_code} getLabel={(x) => `Warehouse: ${x.whs_code || "-"}`}
+                getDescription={(x) => `Owner: ${x.owner_code || "-"} · Area: ${x.area || "-"}`}
+                onSelect={(x) => { setScanLocation2(x.location_code); setSelectedDestPallet(""); }}
+                onValueChange={(v) => { setScanLocation2(v); setSelectedDestPallet(""); }}
+                onClear={() => { setScanLocation2(""); setSelectedDestPallet(""); }}
+            />
             {scanLocation2.trim().length > 0 && scanLocation2.trim().length < 8 && (
                 <p className="text-xs text-gray-400">
                     {8 - scanLocation2.trim().length} more character
@@ -670,6 +737,30 @@ const TransferPage = () => {
     const [scanLocation, setScanLocation] = useState("");
     const [scanPalletId, setScanPalletId] = useState("");
     const [scanLocation2, setScanLocation2] = useState("");
+    const [masterLocations, setMasterLocations] = useState<MasterLocation[]>([]);
+    const [masterProducts, setMasterProducts] = useState<MasterProduct[]>([]);
+    const [masterLoading, setMasterLoading] = useState(false);
+    const [masterError, setMasterError] = useState("");
+
+    useEffect(() => {
+        let active = true;
+        const loadMasters = async () => {
+            setMasterLoading(true); setMasterError("");
+            try {
+                const [locationRes, productRes] = await Promise.all([api.get("/locations/"), api.get("/products/")]);
+                if (!active) return;
+                const locations = Array.isArray(locationRes.data?.data) ? locationRes.data.data : [];
+                const products = Array.isArray(productRes.data?.data) ? productRes.data.data : [];
+                setMasterLocations(locations.filter((x: MasterLocation) => x.is_active === true && !!x.location_code));
+                setMasterProducts(products.filter((x: MasterProduct) => !!x.item_code));
+            } catch (error) {
+                console.error("Failed loading transfer master data:", error);
+                if (active) setMasterError("Failed to load master Location/Product. Refresh the page and try again.");
+            } finally { if (active) setMasterLoading(false); }
+        };
+        loadMasters();
+        return () => { active = false; };
+    }, []);
     // Optional production-date override for inventory included in this transfer only.
     const [transferProdDate, setTransferProdDate] = useState("");
     const [qtyTransfer, setQtyTransfer] = useState(0);
@@ -1210,24 +1301,15 @@ const TransferPage = () => {
                                 <>
                                     <div>
                                         <label className="mb-1 block font-semibold text-gray-700 text-sm">Origin Location :</label>
-                                        <div className="relative">
-                                            <Input
-                                                id="location"
-                                                autoComplete="off"
-                                                placeholder="Entry origin location..."
-                                                value={scanLocation}
-                                                onChange={(e) => setScanLocation(e.target.value)}
-                                            />
-                                            {scanLocation && (
-                                                <button
-                                                    type="button"
-                                                    className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600"
-                                                    onClick={() => { setScanLocation(""); setListInboundScanned([]); document.getElementById("location")?.focus(); }}
-                                                >
-                                                    <XCircle size={18} />
-                                                </button>
-                                            )}
-                                        </div>
+                                        <MasterLookupField<MasterLocation>
+                                            label="" placeholder="Select origin location from master..." value={scanLocation}
+                                            options={masterLocations} loading={masterLoading}
+                                            getValue={(x) => x.location_code} getLabel={(x) => `Warehouse: ${x.whs_code || "-"}`}
+                                            getDescription={(x) => `Owner: ${x.owner_code || "-"} · Area: ${x.area || "-"}`}
+                                            onSelect={(x) => { setScanLocation(x.location_code); setListInboundScanned([]); }}
+                                            onValueChange={(v) => { setScanLocation(v); setListInboundScanned([]); }}
+                                            onClear={() => { setScanLocation(""); setListInboundScanned([]); }}
+                                        />
                                     </div>
 
                                     {/* <div className="flex items-center justify-between">
@@ -1251,46 +1333,28 @@ const TransferPage = () => {
                                     </div>
 
                                     {barcodeMode === "ean" && (
-                                        <div className="relative">
-                                            <Input
-                                                id="barcode"
-                                                autoComplete="off"
-                                                placeholder="Entry item barcode..."
-                                                value={scanBarcode}
-                                                onChange={(e) => setScanBarcode(e.target.value)}
-                                            />
-                                            {scanBarcode && (
-                                                <button
-                                                    type="button"
-                                                    className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600"
-                                                    onClick={() => { setScanBarcode(""); setListInboundScanned([]); document.getElementById("barcode")?.focus(); }}
-                                                >
-                                                    <XCircle size={18} />
-                                                </button>
-                                            )}
-                                        </div>
+                                        <MasterLookupField<MasterProduct>
+                                            label="" placeholder="Select EAN/GMC from product master..." value={scanBarcode}
+                                            options={masterProducts.filter((x) => !!x.gmc)} loading={masterLoading}
+                                            getValue={(x) => x.gmc || ""} getLabel={(x) => `${x.item_code} — ${x.item_name || ""}`}
+                                            getDescription={(x) => `Model: ${x.unit_model || "-"}`}
+                                            onSelect={(x) => { setScanBarcode(x.gmc || ""); setScanSku(x.item_code); setListInboundScanned([]); }}
+                                            onValueChange={(v) => { setScanBarcode(v); setListInboundScanned([]); }}
+                                            onClear={() => { setScanBarcode(""); setListInboundScanned([]); }}
+                                        />
                                     )}
 
 
                                     {barcodeMode === "sku" && (
-                                        <div className="relative">
-                                            <Input
-                                                id="sku-input"
-                                                autoComplete="off"
-                                                placeholder="Entry item SKU..."
-                                                value={scanSku}
-                                                onChange={(e) => setScanSku(e.target.value)}
-                                            />
-                                            {scanSku && (
-                                                <button
-                                                    type="button"
-                                                    className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600"
-                                                    onClick={() => { setScanSku(""); setListInboundScanned([]); document.getElementById("sku-input")?.focus(); }}
-                                                >
-                                                    <XCircle size={18} />
-                                                </button>
-                                            )}
-                                        </div>
+                                        <MasterLookupField<MasterProduct>
+                                            label="" placeholder="Select SKU from product master..." value={scanSku}
+                                            options={masterProducts} loading={masterLoading}
+                                            getValue={(x) => x.item_code} getLabel={(x) => x.item_name || ""}
+                                            getDescription={(x) => `EAN/GMC: ${x.gmc || "-"} · Model: ${x.unit_model || "-"}`}
+                                            onSelect={(x) => { setScanSku(x.item_code); setScanBarcode(x.gmc || ""); setListInboundScanned([]); }}
+                                            onValueChange={(v) => { setScanSku(v); setListInboundScanned([]); }}
+                                            onClear={() => { setScanSku(""); setListInboundScanned([]); }}
+                                        />
                                     )}
 
                                     {barcodeMode === "qr" && (
@@ -1377,7 +1441,8 @@ const TransferPage = () => {
                                 </div>
                             )}
 
-                            <Button onClick={handleSearch} className="w-full" disabled={isSearchDisabled}>
+                            {masterError && <p className="text-xs text-red-600">{masterError}</p>}
+                            <Button onClick={handleSearch} className="w-full" disabled={isSearchDisabled || masterLoading || !!masterError}>
                                 {loading
                                     ? <><Loader2 className="animate-spin w-4 h-4 mr-2" />Searching...</>
                                     : <><Search size={18} className="mr-2" />Search</>
@@ -1750,6 +1815,8 @@ const TransferPage = () => {
                             destPalletsLoading={destPalletHook.loading}
                             transferProdDate={transferProdDate}
                             setTransferProdDate={setTransferProdDate}
+                            locationOptions={masterLocations}
+                            masterLoading={masterLoading}
                         />
 
                         <DialogFooter>
@@ -1794,6 +1861,8 @@ const TransferPage = () => {
                             destPalletsLoading={destPalletHook.loading}
                             transferProdDate={transferProdDate}
                             setTransferProdDate={setTransferProdDate}
+                            locationOptions={masterLocations}
+                            masterLoading={masterLoading}
                         />
 
                         <DialogFooter>
@@ -1840,6 +1909,8 @@ const TransferPage = () => {
                             destPalletsLoading={destPalletHook.loading}
                             transferProdDate={transferProdDate}
                             setTransferProdDate={setTransferProdDate}
+                            locationOptions={masterLocations}
+                            masterLoading={masterLoading}
                         />
 
                         <DialogFooter>
