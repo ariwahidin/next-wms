@@ -8,7 +8,7 @@ import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import PageHeader from "@/components/mobile/PageHeader";
-import { Loader2 } from "lucide-react";
+import { Loader2, List } from "lucide-react";
 import {
     Dialog,
     DialogContent,
@@ -47,6 +47,9 @@ interface ScanItem {
     uploaded: boolean;
     uom?: string;
     innerSerials?: string[];
+    packageType?: string;
+    packageQty?: number;
+    inboundDetailId?: number;
 }
 
 interface ResultCheckItem {
@@ -145,6 +148,9 @@ const CheckingPage = () => {
     const [scanQa, setScanQa] = useState("A");
     const [scanLocation, setScanLocation] = useState("");
     const [scanBarcode, setScanBarcode] = useState("");
+    const [showItemLookup, setShowItemLookup] = useState(false);
+    const [searchItemLookup, setSearchItemLookup] = useState("");
+    const [selectedInboundDetailId, setSelectedInboundDetailId] = useState<number | null>(null);
 
     const [serialInputs, setSerialInputs] = useState([""]);
     const [searchInboundDetail, setSearchInboundDetail] = useState("");
@@ -160,6 +166,8 @@ const CheckingPage = () => {
     const [caseNumber, setCaseNumber] = useState("");
     const [cartonNumber, setCartonNumber] = useState("");
     const [uom, setUom] = useState("");
+    const [baseUom, setBaseUom] = useState("");
+    const [conversionRate, setConversionRate] = useState(1);
     const [scanQty, setScanQty] = useState<string | number>(1);
 
     const [uniqueProdDates, setUniqueProdDates] = useState<string[]>([]);
@@ -246,6 +254,11 @@ const CheckingPage = () => {
         setQrRawInput("");
         setParsedQR(null);
         setScanBarcode("");
+        setSelectedInboundDetailId(null);
+        setUom("");
+        setBaseUom("");
+        setConversionRate(1);
+        setResultCheckItems([]);
         setProdDate("");
         setLotNo("");
         setCaseNumber("");
@@ -445,7 +458,10 @@ const CheckingPage = () => {
             barcode: scanBarcode.trim(),
             qaStatus: scanQa,
             serial: parsedQR?.serial ?? serialNumber,
-            qtyScan: scanQty as number,
+            qtyScan: (parsedQR?.labelType === "CARTON" && parsedQR?.ean ? 1 : Number(scanQty)) || 1,
+            packageType: uom,
+            packageQty: (parsedQR?.labelType === "CARTON" && parsedQR?.ean ? 1 : Number(scanQty)) || 1,
+            inboundDetailId: selectedInboundDetailId ?? 0,
             prodDate: prodDate,
             expDate: expDate,
             // lotNo: lotNo,
@@ -489,10 +505,14 @@ const CheckingPage = () => {
         }
     };
 
-    const handleBarcodeSubmit = async (e: React.FormEvent) => {
-        e.preventDefault();
+    const handleBarcodeSubmit = async (e?: React.FormEvent, selectedItem?: InboundDetail) => {
+        e?.preventDefault();
 
-        if (!scanBarcode.trim()) {
+        const barcodeToCheck = selectedItem?.barcode ?? scanBarcode.trim();
+        const skuToCheck = selectedItem?.item_code ?? parsedQR?.sku ?? "";
+        setSelectedInboundDetailId(selectedItem?.inbound_detail_id ?? null);
+
+        if (!barcodeToCheck.trim()) {
             document.getElementById(isQrMode ? "qr-input" : "barcode")?.focus();
             return;
         }
@@ -501,16 +521,17 @@ const CheckingPage = () => {
             return;
         }
 
-        const sku = parsedQR?.sku || "";
+        const sku = skuToCheck;
 
-        console.log("Checking SKU:", sku, "EAN:", scanBarcode, "Inbound:", inbound);
+        console.log("Checking SKU:", sku, "EAN:", barcodeToCheck, "Inbound:", inbound);
 
         const newItem = {
             inboundNo: Array.isArray(inbound) ? inbound[0] : (inbound ?? ""),
             id: 0,
+            inboundDetailId: selectedItem?.inbound_detail_id ?? selectedInboundDetailId ?? 0,
             location: scanLocation.trim(),
             sku: sku,
-            barcode: scanBarcode.trim(),
+            barcode: barcodeToCheck.trim(),
             scanType: "BARCODE",
             qaStatus: scanQa,
             serial: "",
@@ -535,6 +556,17 @@ const CheckingPage = () => {
 
                 if (res.data?.length > 0) setResultCheckItems(res.data);
 
+                const uomInfo = res.uom ?? res.data?.uom ?? {};
+                const resolvedUom = uomInfo.from_uom ?? data[0]?.uom ?? "PCS";
+                const rawRate = Number(uomInfo.conversion_rate ?? uomInfo.rate ?? 1);
+                const resolvedRate = Number.isFinite(rawRate) && rawRate > 0 ? rawRate : 1;
+                const resolvedBaseUom = uomInfo.to_uom ?? res.product?.uom ?? res.data?.product?.uom ?? "PCS";
+
+                setUom(resolvedUom);
+                setBaseUom(resolvedBaseUom);
+                setConversionRate(resolvedRate);
+                setScanBarcode(barcodeToCheck.trim());
+
                 const prodDates: string[] = [...new Set(data.map((d) => d.prod_date))];
                 const expDates: string[] = [...new Set(data.map((d) => d.exp_date))];
                 const lotNos: string[] = [...new Set(data.map((d) => d.lot_number))];
@@ -546,7 +578,6 @@ const CheckingPage = () => {
                 setUniqueQtys(qtys);
 
                 if (data.length > 0) {
-                    setUom(data[0].uom);
                     if (prodDates.length === 1 && !prodDate) setProdDate(prodDates[0]);
                     if (expDates.length === 1 && !expDate) setExpDate(expDates[0]);
                     if (lotNos.length === 1 && !lotNo) setLotNo(lotNos[0]);
@@ -554,7 +585,8 @@ const CheckingPage = () => {
                 }
 
                 setIsSerial(!!res.is_serial);
-                if (res.is_serial) setScanQty(1);
+                if (parsedQR?.labelType === "CARTON" && parsedQR?.ean) setScanQty(1);
+                else if (res.is_serial) setScanQty(1);
                 setShowDialog(true);
             }
         } catch (error) {
@@ -562,6 +594,19 @@ const CheckingPage = () => {
         } finally {
             setIsSubmit(false);
         }
+    };
+
+    const handleSelectInboundItem = (item: InboundDetail) => {
+        setShowItemLookup(false);
+        setSearchItemLookup("");
+        setScanBarcode(item.barcode);
+        setScanQty(1);
+        setProdDate(item.prod_date ?? "");
+        setExpDate(item.exp_date ?? "");
+        setLotNo(item.lot_number ?? "");
+        setParsedQR(null);
+        setQrRawInput("");
+        void handleBarcodeSubmit(undefined, item);
     };
 
     const handleSerialSubmit = (e: React.FormEvent) => {
@@ -753,12 +798,16 @@ const CheckingPage = () => {
         setShowDialog(false);
         setSerialInputs([""]);
         setScanBarcode("");
+        setSelectedInboundDetailId(null);
         setScanQty(1);
         setProdDate("");
         setExpDate("");
         setLotNo("");
         setCaseNumber("");
         setCartonNumber("");
+        setUom("");
+        setBaseUom("");
+        setConversionRate(1);
         setQrRawInput("");
         setParsedQR(null);
         setInnerSerialError(false);
@@ -807,6 +856,14 @@ const CheckingPage = () => {
                     item.location?.toLowerCase().includes(term)
             )
         );
+    });
+
+    const filteredInboundLookupItems = listInboundDetailAll.filter((item) => {
+        if (item.quantity <= item.scan_qty) return false;
+        const term = searchItemLookup.trim().toLowerCase();
+        if (!term) return true;
+        return [item.item_code, item.item_name ?? "", item.barcode]
+            .some((value) => value.toLowerCase().includes(term));
     });
 
     const totalScanQty = listInboundDetail.reduce((t, i) => t + i.scan_qty, 0);
@@ -872,25 +929,44 @@ const CheckingPage = () => {
                                     <label htmlFor="barcode" className="text-sm text-gray-600">
                                         EAN :
                                     </label>
-                                    <Input
-                                        autoComplete="off"
-                                        id="barcode"
-                                        className="w-full mt-1 pr-10"
-                                        value={scanBarcode}
-                                        onChange={(e) => setScanBarcode(e.target.value)}
-                                    />
-                                    {scanBarcode && (
-                                        <button
+                                    <div className="flex gap-2 mt-1">
+                                        <div className="relative flex-1">
+                                            <Input
+                                                autoComplete="off"
+                                                id="barcode"
+                                                className="w-full pr-10"
+                                                value={scanBarcode}
+                                                onChange={(e) => {
+                                                    setScanBarcode(e.target.value);
+                                                    setSelectedInboundDetailId(null);
+                                                }}
+                                            />
+                                            {scanBarcode && (
+                                                <button
+                                                    type="button"
+                                                    className="absolute right-2 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600"
+                                                    onClick={() => {
+                                                        setScanBarcode("");
+                                                        setSelectedInboundDetailId(null);
+                                                        document.getElementById("barcode")?.focus();
+                                                    }}
+                                                >
+                                                    <XCircle size={18} />
+                                                </button>
+                                            )}
+                                        </div>
+                                        <Button
                                             type="button"
-                                            className="absolute right-2 top-11 -translate-y-1/2 text-gray-400 hover:text-gray-600"
+                                            variant="outline"
+                                            className="shrink-0"
                                             onClick={() => {
-                                                setScanBarcode("");
-                                                document.getElementById("barcode")?.focus();
+                                                setSearchItemLookup("");
+                                                setShowItemLookup(true);
                                             }}
                                         >
-                                            <XCircle size={18} />
-                                        </button>
-                                    )}
+                                            <List size={16} className="mr-1" /> List
+                                        </Button>
+                                    </div>
                                 </div>
                             )}
 
@@ -1056,6 +1132,43 @@ const CheckingPage = () => {
                         )}
                     </CardContent>
                 </Card>
+
+                {/* ── Inbound Item Lookup Dialog ── */}
+                <Dialog open={showItemLookup} onOpenChange={setShowItemLookup}>
+                    <DialogContent className="bg-white sm:max-w-lg">
+                        <DialogHeader>
+                            <DialogTitle>Select Inbound Item</DialogTitle>
+                        </DialogHeader>
+                        <div className="space-y-3">
+                            <Input
+                                placeholder="Search SKU, item name, or EAN..."
+                                value={searchItemLookup}
+                                onChange={(e) => setSearchItemLookup(e.target.value)}
+                            />
+                            <div className="max-h-[55vh] overflow-y-auto space-y-2">
+                                {filteredInboundLookupItems.length > 0 ? (
+                                    filteredInboundLookupItems.map((item) => (
+                                        <button
+                                            type="button"
+                                            key={item.inbound_detail_id}
+                                            onClick={() => handleSelectInboundItem(item)}
+                                            className="w-full rounded-md border p-3 text-left hover:bg-blue-50 hover:border-blue-300 transition-colors"
+                                        >
+                                            <div className="text-sm font-semibold text-gray-800">{item.item_code}</div>
+                                            <div className="text-xs text-gray-600 mt-0.5">{item.item_name || "-"}</div>
+                                            <div className="text-xs text-gray-500 font-mono mt-1">EAN: {item.barcode || "-"}</div>
+                                            <div className="text-xs text-gray-600 mt-1">
+                                                Remaining: <span className="font-semibold text-orange-600">{Math.max(0, item.quantity - item.scan_qty)}</span> / {item.quantity} {item.uom}
+                                            </div>
+                                        </button>
+                                    ))
+                                ) : (
+                                    <div className="text-sm text-gray-400 text-center py-6">No available inbound items.</div>
+                                )}
+                            </div>
+                        </div>
+                    </DialogContent>
+                </Dialog>
 
                 {/* ── Putaway Confirmation Dialog ── */}
                 <Dialog open={showConfirmModal} onOpenChange={setShowConfirmModal}>
@@ -1469,6 +1582,31 @@ const CheckingPage = () => {
                                 )}
                             </div>
 
+                            {uom && (
+                                <div className="rounded-md border border-blue-200 bg-blue-50 px-3 py-2 space-y-1.5">
+                                    <div className="flex items-center justify-between gap-2">
+                                        <span className="text-[10px] font-bold uppercase tracking-wide text-blue-900">
+                                            UOM Conversion
+                                        </span>
+                                        <span className="rounded-full bg-blue-100 px-2 py-0.5 text-[9px] font-semibold text-blue-700">
+                                            AUTO EAN
+                                        </span>
+                                    </div>
+                                    <div className="flex items-center justify-between gap-2">
+                                        <span className="text-[11px] text-gray-500">Rate</span>
+                                        <span className="text-xs font-semibold text-blue-900">
+                                            1 {uom} = {Number(conversionRate).toLocaleString("id-ID", { maximumFractionDigits: 3 })} {baseUom || uom}
+                                        </span>
+                                    </div>
+                                    <div className="flex items-center justify-between gap-2 border-t border-blue-100 pt-1.5">
+                                        <span className="text-[11px] text-gray-500">Scanned</span>
+                                        <span className="text-xs font-bold text-blue-900">
+                                            {(Number(scanQty) || 0).toLocaleString("id-ID", { maximumFractionDigits: 3 })} {uom} <span className="font-normal text-blue-500">→</span> {((Number(scanQty) || 0) * conversionRate).toLocaleString("id-ID", { maximumFractionDigits: 3 })} {baseUom || uom}
+                                        </span>
+                                    </div>
+                                </div>
+                            )}
+
                             {/* Serial Form */}
                             {/* {isSerial ? (
                                 <form onSubmit={handleSerialSubmit} className="space-y-3">
@@ -1723,6 +1861,11 @@ const CheckingPage = () => {
                                                 value={uom}
                                             />
                                         </div>
+                                        {uom && (
+                                            <div className="text-xs text-blue-700 mt-1">
+                                                Conversion: {Number(scanQty || 0)} {uom} = {(Number(scanQty || 0) * conversionRate).toLocaleString()} {baseUom || uom}
+                                            </div>
+                                        )}
                                     </div>
 
                                     <div className="flex flex-col sm:flex-row gap-2">

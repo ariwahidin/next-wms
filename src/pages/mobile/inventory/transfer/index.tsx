@@ -71,6 +71,8 @@ interface ScannedItem {
     qty_display?: number;
     ean_display?: string;
     uom_display?: string;
+    conversion_rate?: number;
+    base_uom?: string;
     owner_code?: string;
     item_code?: string;
     item_name?: string;
@@ -86,6 +88,12 @@ interface DestPallet {
 
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
+
+function formatQty(raw?: number): string {
+    const value = Number(raw ?? 0);
+    if (!Number.isFinite(value)) return "0";
+    return value.toLocaleString("id-ID", { maximumFractionDigits: 3 });
+}
 
 function formatRecDate(raw?: string): string {
     if (!raw) return "-";
@@ -1081,6 +1089,8 @@ const TransferPage = () => {
                     qty_display: item.qty_display,
                     ean_display: item.ean_display,
                     uom_display: item.uom_display,
+                    conversion_rate: Number(item.conversion_rate ?? 1),
+                    base_uom: item.base_uom ?? item.uom ?? item.uom_display,
                     owner_code: item.owner_code,
                     item_code: item.item_code,
                     item_name: item.item_name,
@@ -1220,8 +1230,8 @@ const TransferPage = () => {
         }
 
         const dataToPost = {
-            from_location: searchMode === "pallet" ? undefined : scanLocation,
-            from_pallet: searchMode === "pallet" ? scanPalletId : itemSelected?.pallet,
+            from_location: itemSelected?.location || scanLocation,
+            from_pallet: itemSelected?.pallet || (searchMode === "pallet" ? scanPalletId : undefined),
             to_location: scanLocation2,
             to_pallet: selectedDestPallet || undefined,
             prod_date: transferProdDate || undefined,
@@ -1702,7 +1712,10 @@ const TransferPage = () => {
                                                             <span className="text-gray-500">Whs:</span> {item.whs_code}<br />
                                                             <span className="text-gray-500">Div:</span> {item.division_code}<br />
                                                             <span className="text-gray-500">Avail:</span>{" "}
-                                                            <span className="font-semibold">{item.qty_display}</span> {item.uom_display}<br />
+                                                            <span className="font-semibold">{formatQty(item.qty_display)}</span> {item.uom_display}<br />
+                                                            {item.uom_display && item.base_uom && item.uom_display !== item.base_uom && (
+                                                                <><span className="text-gray-500">Pack:</span> 1 {item.uom_display} = {formatQty(item.conversion_rate ?? 1)} {item.base_uom}<br /></>
+                                                            )}
                                                             {invPolicy?.show_rec_date && (
                                                                 <><span className="text-gray-500">Rcv:</span> {formatRecDate(item.rec_date)}<br /></>
                                                             )}
@@ -1800,7 +1813,13 @@ const TransferPage = () => {
                                 <Input id="qtyTransfer" autoComplete="off" placeholder="Qty..." type="number" value={qtyTransfer} onChange={(e) => setQtyTransfer(Number(e.target.value))} />
                                 <Input readOnly id="uomTransfer" className="w-24" placeholder="UOM..." value={uomTransfer} />
                             </div>
-                            <span className="text-xs text-gray-500">Max Qty: {itemSelected?.qty_display} {itemSelected?.uom_display}</span>
+                            <div className="space-y-1 text-xs text-gray-500">
+                                <div>Max Qty: {formatQty(itemSelected?.qty_display)} {itemSelected?.uom_display} ({formatQty(itemSelected?.quantity)} {itemSelected?.base_uom ?? itemSelected?.uom})</div>
+                                <div className="font-medium text-blue-700">Equivalent: {formatQty(qtyTransfer * (itemSelected?.conversion_rate ?? 1))} {itemSelected?.base_uom ?? itemSelected?.uom}</div>
+                                {(itemSelected?.conversion_rate ?? 1) > 1 && (
+                                    <div>1 {itemSelected?.uom_display} = {formatQty(itemSelected?.conversion_rate)} {itemSelected?.base_uom}</div>
+                                )}
+                            </div>
                         </div>
 
                         {/* <DestinationBlock inputId="locationTransfer" /> */}

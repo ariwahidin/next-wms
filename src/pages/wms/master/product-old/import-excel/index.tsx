@@ -80,7 +80,10 @@ export default function ProductExcelUpload() {
 
     // Column order must match the backend parser:
     // item_code, item_name, unit_model, width, length, height, ean, weight,
-    // color, group, category, serial, warranty, adaptor, manual_book, uom, owner_code
+    // color, group, category, serial, warranty, adaptor, manual_book, uom, owner_code,
+    // item_code2, item_code3, pcs_per_box, pcs_per_dozen, pcs_per_set, pcs_per_pack,
+    // pcs_per_case, pcs_per_gross, cbm_per_carton, cbm_per_pcs, tonage_per_carton,
+    // tonage_per_pcs, qty_per_carton (appended to preserve the previous column positions)
     const headers = [
       "ITEM_CODE",
       "ITEM_NAME",
@@ -99,6 +102,19 @@ export default function ProductExcelUpload() {
       "MANUAL_BOOK",
       "UOM",
       "OWNER_CODE",
+      "ITEM_CODE2",
+      "ITEM_CODE3",
+      "PCS_PER_BOX",
+      "PCS_PER_DOZEN",
+      "PCS_PER_SET",
+      "PCS_PER_PACK",
+      "PCS_PER_CASE",
+      "PCS_PER_GROSS",
+      "CBM_PER_CARTON",
+      "CBM_PER_PCS",
+      "TONAGE_PER_CARTON",
+      "TONAGE_PER_PCS",
+      "QTY_PER_CARTON",
     ];
 
     const headerRow = worksheet.addRow(headers);
@@ -114,12 +130,16 @@ export default function ProductExcelUpload() {
       "50", "40", "30", "123456789012", "5.5",
       "BLACK", "ELECTRONICS", "GADGET",
       "N", "N", "N", "N", "PCS", "OWN001",
+      "PRD001-ALT2", "PRD001-ALT3", 12, 12, 1, 6, 24, 144,
+      0.060, 0.005, 0.066, 0.0055, 12,
     ]);
     worksheet.addRow([
       "PRD002", "Sample Product 2", "MODEL-B",
       "60", "45", "35", "123456789013", "6.0",
       "WHITE", "ELECTRONICS", "GADGET",
       "Y", "Y", "N", "Y", "PCS", "OWN001",
+      "PRD002-ALT2", "PRD002-ALT3", 10, 12, 1, 5, 20, 120,
+      0.0945, 0.004725, 0.060, 0.003, 10,
     ]);
 
     worksheet.columns = headers.map((h, i) => ({
@@ -202,7 +222,8 @@ export default function ProductExcelUpload() {
               <h3 className="text-sm font-semibold text-blue-900 mb-2">📋 Instructions</h3>
               <ul className="text-sm text-blue-800 space-y-1 list-disc list-inside">
                 <li>Download the template and fill in your product data</li>
-                <li>Column order: ITEM_CODE, ITEM_NAME, UNIT_MODEL, WIDTH_CM, LENGTH_CM, HEIGHT_CM, EAN, WEIGHT_KG, COLOR, GROUP, CATEGORY, SERIAL, WARRANTY, ADAPTOR, MANUAL_BOOK, UOM, OWNER_CODE</li>
+                <li>Column order: ITEM_CODE, ITEM_NAME, UNIT_MODEL, WIDTH_CM, LENGTH_CM, HEIGHT_CM, EAN, WEIGHT_KG, COLOR, GROUP, CATEGORY, SERIAL, WARRANTY, ADAPTOR, MANUAL_BOOK, UOM, OWNER_CODE, ITEM_CODE2, ITEM_CODE3, PCS_PER_BOX, PCS_PER_DOZEN, PCS_PER_SET, PCS_PER_PACK, PCS_PER_CASE, PCS_PER_GROSS, CBM_PER_CARTON, CBM_PER_PCS, TONAGE_PER_CARTON, TONAGE_PER_PCS, QTY_PER_CARTON</li>
+                <li>The first 17 columns remain compatible with the previous template. Additional columns are optional; empty values are saved as 0 or blank.</li>
                 <li>All text fields will be converted to UPPERCASE automatically</li>
                 <li>CBM will be calculated automatically from dimensions</li>
                 <li>Products with existing item codes will be skipped (not updated)</li>

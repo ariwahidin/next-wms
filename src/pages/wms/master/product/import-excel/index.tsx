@@ -19,6 +19,8 @@ interface PreviewData {
 interface UploadResult {
   total_rows: number;
   success_count: number;
+  inserted_count: number;
+  updated_count: number;
   skipped_count: number;
   error_count: number;
   skipped_items: string[];
@@ -83,7 +85,7 @@ export default function ProductExcelUpload() {
     // color, group, category, serial, warranty, adaptor, manual_book, uom, owner_code,
     // item_code2, item_code3, pcs_per_box, pcs_per_dozen, pcs_per_set, pcs_per_pack,
     // pcs_per_case, pcs_per_gross, cbm_per_carton, cbm_per_pcs, tonage_per_carton,
-    // tonage_per_pcs, qty_per_carton (appended to preserve the previous column positions)
+    // tonage_per_pcs, qty_per_carton, then package EANs (append-only for compatibility)
     const headers = [
       "ITEM_CODE",
       "ITEM_NAME",
@@ -115,6 +117,13 @@ export default function ProductExcelUpload() {
       "TONAGE_PER_CARTON",
       "TONAGE_PER_PCS",
       "QTY_PER_CARTON",
+      "EAN_CARTON",
+      "EAN_GROSS",
+      "EAN_BOX",
+      "EAN_DOZEN",
+      "EAN_CASE",
+      "EAN_SET",
+      "EAN_PACK",
     ];
 
     const headerRow = worksheet.addRow(headers);
@@ -132,6 +141,7 @@ export default function ProductExcelUpload() {
       "N", "N", "N", "N", "PCS", "OWN001",
       "PRD001-ALT2", "PRD001-ALT3", 12, 12, 1, 6, 24, 144,
       0.060, 0.005, 0.066, 0.0055, 12,
+      "899000000101", "899000000102", "899000000103", "899000000104", "899000000105", "899000000106", "899000000107",
     ]);
     worksheet.addRow([
       "PRD002", "Sample Product 2", "MODEL-B",
@@ -140,6 +150,7 @@ export default function ProductExcelUpload() {
       "Y", "Y", "N", "Y", "PCS", "OWN001",
       "PRD002-ALT2", "PRD002-ALT3", 10, 12, 1, 5, 20, 120,
       0.0945, 0.004725, 0.060, 0.003, 10,
+      "899000000201", "899000000202", "899000000203", "899000000204", "899000000205", "899000000206", "899000000207",
     ]);
 
     worksheet.columns = headers.map((h, i) => ({
@@ -213,7 +224,7 @@ export default function ProductExcelUpload() {
         <div className="bg-white rounded-lg shadow-sm border border-gray-200">
           <div className="border-b border-gray-200 px-6 py-4">
             <h2 className="text-xl font-semibold text-gray-900">Upload Products from Excel</h2>
-            <p className="text-sm text-gray-500 mt-1">Upload an Excel file to create multiple products at once</p>
+            <p className="text-sm text-gray-500 mt-1">Upload an Excel master file to insert new products or update existing products</p>
           </div>
 
           <div className="p-6">
@@ -222,11 +233,11 @@ export default function ProductExcelUpload() {
               <h3 className="text-sm font-semibold text-blue-900 mb-2">📋 Instructions</h3>
               <ul className="text-sm text-blue-800 space-y-1 list-disc list-inside">
                 <li>Download the template and fill in your product data</li>
-                <li>Column order: ITEM_CODE, ITEM_NAME, UNIT_MODEL, WIDTH_CM, LENGTH_CM, HEIGHT_CM, EAN, WEIGHT_KG, COLOR, GROUP, CATEGORY, SERIAL, WARRANTY, ADAPTOR, MANUAL_BOOK, UOM, OWNER_CODE, ITEM_CODE2, ITEM_CODE3, PCS_PER_BOX, PCS_PER_DOZEN, PCS_PER_SET, PCS_PER_PACK, PCS_PER_CASE, PCS_PER_GROSS, CBM_PER_CARTON, CBM_PER_PCS, TONAGE_PER_CARTON, TONAGE_PER_PCS, QTY_PER_CARTON</li>
+                <li>Column order: ITEM_CODE, ITEM_NAME, UNIT_MODEL, WIDTH_CM, LENGTH_CM, HEIGHT_CM, EAN, WEIGHT_KG, COLOR, GROUP, CATEGORY, SERIAL, WARRANTY, ADAPTOR, MANUAL_BOOK, UOM, OWNER_CODE, ITEM_CODE2, ITEM_CODE3, PCS_PER_BOX, PCS_PER_DOZEN, PCS_PER_SET, PCS_PER_PACK, PCS_PER_CASE, PCS_PER_GROSS, CBM_PER_CARTON, CBM_PER_PCS, TONAGE_PER_CARTON, TONAGE_PER_PCS, QTY_PER_CARTON, EAN_CARTON, EAN_GROSS, EAN_BOX, EAN_DOZEN, EAN_CASE, EAN_SET, EAN_PACK</li>
                 <li>The first 17 columns remain compatible with the previous template. Additional columns are optional; empty values are saved as 0 or blank.</li>
                 <li>All text fields will be converted to UPPERCASE automatically</li>
                 <li>CBM will be calculated automatically from dimensions</li>
-                <li>Products with existing item codes will be skipped (not updated)</li>
+                <li>Existing ITEM_CODE values will be updated; new ITEM_CODE values will be inserted. Duplicate ITEM_CODE values inside one workbook are reported as errors.</li>
                 <li>Ensure WIDTH, LENGTH, HEIGHT are in CM and WEIGHT is in KG</li>
               </ul>
             </div>
@@ -390,8 +401,8 @@ export default function ProductExcelUpload() {
                         clipRule="evenodd" />
                     </svg>
                     <div className="flex-1">
-                      <h3 className="text-sm font-medium text-green-800">Upload Completed Successfully</h3>
-                      <div className="mt-3 grid grid-cols-4 gap-4">
+                      <h3 className="text-sm font-medium text-green-800">Upload Processing Result</h3>
+                      <div className="mt-3 grid grid-cols-2 md:grid-cols-5 gap-4">
                         {[
                           { label: "Total Rows", value: result.total_rows, color: "text-gray-900", border: "border-green-200" },
                           { label: "Success", value: result.success_count, color: "text-green-600", border: "border-green-200" },

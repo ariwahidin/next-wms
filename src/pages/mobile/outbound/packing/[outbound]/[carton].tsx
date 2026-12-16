@@ -51,6 +51,8 @@ interface ScanItem {
   inner_serial_end?: string     // ← tambah untuk validasi backend
   case_number?: string
   item_model?: string
+  package_type?: string
+  package_qty?: number
 }
 
 interface MasterCarton {
@@ -325,6 +327,8 @@ const CheckingPage = () => {
 
   // ── Scan fields ────────────────────────────────────────────────────────────
   const [scanUom, setScanUom] = useState("");
+  const [scanBaseUom, setScanBaseUom] = useState("PCS");
+  const [scanConversionRate, setScanConversionRate] = useState(1);
   const [scanLocation, setScanLocation] = useState("");
   const [scanSku, setScanSku] = useState("");
   const [scanBarcode, setScanBarcode] = useState("");
@@ -337,6 +341,8 @@ const CheckingPage = () => {
   const [searchOutboundDetail, setSearchOutboundDetail] = useState("");
   const [searchTerm, setSearchTerm] = useState("");
   const [showModalDetail, setShowModalDetail] = useState(false);
+  const [showSkuLookup, setShowSkuLookup] = useState(false);
+  const [skuSearch, setSkuSearch] = useState("");
   const [isLoading, setIsLoading] = useState(false);
   const [isSerial, setIsSerial] = useState(false);
   const [showDialog, setShowDialog] = useState(false);
@@ -410,12 +416,10 @@ const CheckingPage = () => {
       }
 
       if (parsed.labelType === "CARTON") {
-        if (parsed.innerSerials && parsed.innerSerials.length > 0) {
-          // ← ada inner serials → set qty
-          setScanQty(parsed.innerSerials.length)
-        } else if (parsed.qtyPerCarton) {
-          setScanQty(parsed.qtyPerCarton)
-        }
+        // Qty means the number of scanned cartons/packages in the scanned UOM.
+        // Inner serial count / qtyPerCarton is carton content, not scan quantity.
+        // Backend converts 1 CTN to PCS using uom_conversions.conversion_rate.
+        setScanQty(1)
       }
 
     } else {
@@ -431,6 +435,9 @@ const CheckingPage = () => {
     setScanSku("");
     setScanBarcode("");
     setScanQty(1);
+    setScanUom("");
+    setScanBaseUom("PCS");
+    setScanConversionRate(1);
     setInnerSerialError(false);
     setTimeout(() => {
       document.getElementById(qr ? "qr-input" : "barcode")?.focus();
@@ -609,11 +616,13 @@ const CheckingPage = () => {
 
   const handleScan = async (
     overrideBarcode?: string,
-    overrideUom?: string
+    overrideUom?: string,
+    overrideSku?: string
   ) => {
 
     const barcode = overrideBarcode ?? scanBarcode;
     const uom = overrideUom ?? scanUom;
+    const sku = overrideSku ?? scanSku;
 
     if (!barcode.trim()) return;
 
@@ -632,10 +641,12 @@ const CheckingPage = () => {
       carton_code: masterCarton?.carton_code ?? null,
       outbound_no: outboundNo,
       location: scanLocation,
-      sku: scanSku,
+      sku,
       barcode: barcode,
       serial_no: serialNumber,
       qty: scanQty as number,
+      package_type: uom,
+      package_qty: Number(scanQty),
       uom: uom,
       packing_no: packingNo,
       pack_ctn_no: packCtnNo === "" ? null : packCtnNo,
@@ -671,27 +682,24 @@ const CheckingPage = () => {
     }
   };
 
-  const handleBarcodeSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleBarcodeSubmit = async (e?: React.FormEvent, selectedItem?: OutboundDetail) => {
+    e?.preventDefault();
 
-    console.log("Submitting with values:", {
-      scanBarcode,
-      scanSku,
-      scanQty,
-      isQrMode,
-      parsedQR,
-    });
+    // SKU lookup provides the base EAN. Scanner input keeps the exact EAN read,
+    // including alternative package EANs such as CTN, BOX, DZ, CASE, SET and PACK.
+    const barcodeToScan = selectedItem ? (selectedItem.barcode || "") : scanBarcode;
+    const skuToScan = selectedItem ? selectedItem.item_code : scanSku;
 
-    if (!scanBarcode.trim() && !scanSku.trim()) {
+    if (!barcodeToScan.trim() && !skuToScan.trim()) {
       document.getElementById(isQrMode ? "qr-input" : "barcode")?.focus();
       return;
     }
 
     const newItem: ScanItem = {
-      sku: scanSku,
+      sku: skuToScan,
       outbound_no: outboundNo,
-      barcode: scanBarcode,
-      qty: scanQty as number,
+      barcode: barcodeToScan,
+      qty: Number(scanQty) > 0 ? Number(scanQty) : 1,
     };
 
     if (isSubmit) return;
@@ -700,34 +708,52 @@ const CheckingPage = () => {
 
     try {
       const response = await api.post("/mobile/outbound/item-check/" + outboundNo, newItem);
-      const res = await response.data;
+      const res = response.data;
 
       if (res.success) {
+        // Keep the barcode actually scanned. Only fall back to Product base EAN
+        // when the QR/SKU path did not provide any EAN.
+        const resolvedBarcode = barcodeToScan.trim()
+          ? barcodeToScan
+          : (res.data?.product?.barcode ?? "");
+        const resolvedUom = res.data?.uom?.from_uom ?? res.data?.product?.uom ?? "PCS";
+        const rawRate = Number(res.data?.uom?.conversion_rate ?? res.data?.uom?.rate ?? 1);
+        const resolvedRate = Number.isFinite(rawRate) && rawRate > 0 ? rawRate : 1;
+        const resolvedBaseUom = res.data?.uom?.to_uom ?? res.data?.product?.uom ?? "PCS";
+        const resolvedSku = res.data?.product?.item_code ?? skuToScan;
 
-        const resolvedBarcode = qrRawInput
-          ? (res.data.product?.barcode ?? scanBarcode)
-          : scanBarcode;
-
-        const resolvedUom = res.data?.uom?.from_uom ?? "";
-        // Set state untuk UI
         setScanBarcode(resolvedBarcode);
+        setScanSku(resolvedSku);
         setScanUom(resolvedUom);
+        setScanBaseUom(resolvedBaseUom);
+        setScanConversionRate(resolvedRate);
 
         if (res.is_serial) {
           setIsSerial(true);
           setShowDialog(true);
         } else {
           setIsSerial(false);
-          setScanUom(res.data?.uom?.from_uom ?? "");
           if (invPolicy?.picking_single_scan) {
-            handleScan(resolvedBarcode, resolvedUom);
+            // Await the scan request so loading/submit state is not cleared early.
+            await handleScan(resolvedBarcode, resolvedUom, resolvedSku);
           } else {
             setShowDialog(true);
           }
         }
+      } else {
+        eventBus.emit("showAlert", {
+          title: "Invalid EAN",
+          description: res.message || "EAN is not registered for this product",
+          type: "error",
+        });
       }
-    } catch (error) {
+    } catch (error: any) {
       console.error("Error checking item:", error);
+      eventBus.emit("showAlert", {
+        title: "Scan Error",
+        description: error?.response?.data?.message || error?.response?.data?.error || "Failed to validate scanned EAN",
+        type: "error",
+      });
     } finally {
       setIsLoading(false);
       setIsSubmit(false);
@@ -755,6 +781,9 @@ const CheckingPage = () => {
     setScanBarcode("");
     setScanSku("");
     setScanQty(1);
+    setScanUom("");
+    setScanBaseUom("PCS");
+    setScanConversionRate(1);
     setQrRawInput("");
     setParsedQR(null);
     setTimeout(() => {
@@ -918,6 +947,16 @@ const CheckingPage = () => {
 
   // ── Derived ────────────────────────────────────────────────────────────────
 
+  const filteredSkuItems = originalListOutboundDetail.filter((item) => {
+    const term = skuSearch.trim().toLowerCase();
+    if (!term) return true;
+    return (
+      item.item_code?.toLowerCase().includes(term) ||
+      item.item_name?.toLowerCase().includes(term) ||
+      item.barcode?.toLowerCase().includes(term)
+    );
+  });
+
   const filteredItems = listOutboundDetail.filter(
     (item) =>
       item.item_name.toLowerCase().includes(searchOutboundDetail.toLowerCase()) ||
@@ -994,21 +1033,39 @@ const CheckingPage = () => {
               {!isQrMode && (
                 <div className="flex items-center space-x-2">
                   <label htmlFor="barcode" className="text-sm text-gray-600 whitespace-nowrap">EAN :</label>
-                  <div className="relative w-full">
-                    <Input
-                      className="text-sm h-8"
-                      autoComplete="off"
-                      id="barcode"
-                      placeholder="Entry barcode ean..."
-                      value={scanBarcode}
-                      onChange={(e) => setScanBarcode(e.target.value)}
-                    />
-                    {scanBarcode && (
-                      <button type="button" className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600"
-                        onClick={() => { setScanBarcode(""); setScanSku(""); document.getElementById("barcode")?.focus(); }}>
-                        <XCircle size={18} />
-                      </button>
-                    )}
+                  <div className="flex w-full items-center gap-2">
+                    <div className="relative min-w-0 flex-1">
+                      <Input
+                        className="text-sm h-8 pr-8"
+                        autoComplete="off"
+                        id="barcode"
+                        placeholder="Entry barcode ean..."
+                        value={scanBarcode}
+                        onChange={(e) => {
+                          setScanBarcode(e.target.value);
+                          setScanSku("");
+                        }}
+                      />
+                      {scanBarcode && (
+                        <button type="button" className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600"
+                          onClick={() => { setScanBarcode(""); setScanSku(""); document.getElementById("barcode")?.focus(); }}>
+                          <XCircle size={18} />
+                        </button>
+                      )}
+                    </div>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="icon"
+                      title="Browse outbound items"
+                      aria-label="Browse outbound items"
+                      onClick={() => {
+                        setSkuSearch("");
+                        setShowSkuLookup(true);
+                      }}
+                    >
+                      <List className="h-4 w-4" />
+                    </Button>
                   </div>
                 </div>
               )}
@@ -1091,6 +1148,62 @@ const CheckingPage = () => {
             </form>
           </CardContent>
         </Card>
+
+        {/* ── Outbound SKU Lookup ── */}
+        <Dialog open={showSkuLookup} onOpenChange={setShowSkuLookup}>
+          <DialogContent className="bg-white sm:max-w-md max-h-[85vh] flex flex-col">
+            <DialogHeader>
+              <DialogTitle>Select Item / SKU</DialogTitle>
+            </DialogHeader>
+            <div className="space-y-3 min-h-0">
+              <Input
+                autoFocus
+                placeholder="Search SKU, item name, or barcode..."
+                value={skuSearch}
+                onChange={(e) => setSkuSearch(e.target.value)}
+              />
+              <div className="max-h-[55vh] overflow-y-auto space-y-2 pr-1">
+                {filteredSkuItems.length > 0 ? (
+                  filteredSkuItems.map((item) => (
+                    <button
+                      key={item.outbound_detail_id}
+                      type="button"
+                      className="w-full rounded-md border p-3 text-left transition-colors hover:bg-blue-50 active:bg-blue-100"
+                      onClick={() => {
+                        // Pilih SKU, isi field EAN, lalu jalankan alur Scan yang sama
+                        // seperti ketika user menekan tombol Scan secara manual.
+                        setScanSku(item.item_code);
+                        setScanBarcode(item.barcode || "");
+                        setShowSkuLookup(false);
+                        void handleBarcodeSubmit(undefined, item);
+                      }}
+                    >
+                      <div className="font-semibold text-sm text-gray-800">{item.item_code}</div>
+                      <div className="text-sm text-gray-600">{item.item_name || "-"}</div>
+                      <div className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-xs text-gray-500">
+                        <span>EAN: {item.barcode || "-"}</span>
+                        <span>Plan: {item.quantity}</span>
+                        <span>Scanned: {item.scan_qty ?? 0}</span>
+                        <span>UOM: {item.uom || "-"}</span>
+                      </div>
+                    </button>
+                  ))
+                ) : (
+                  <p className="py-8 text-center text-sm text-gray-500">
+                    {originalListOutboundDetail.length === 0
+                      ? "No outbound items available."
+                      : "No matching SKU found."}
+                  </p>
+                )}
+              </div>
+            </div>
+            <DialogFooter>
+              <Button type="button" variant="outline" onClick={() => setShowSkuLookup(false)}>
+                Close
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
 
         {isLoading && (
           <div className="flex justify-center items-center text-sm text-gray-500">
@@ -1598,7 +1711,9 @@ const CheckingPage = () => {
                 {outboundNo && <p>Picking ID : <span className="font-medium text-gray-800">{outboundNo}</span></p>}
                 {invPolicy?.require_packing_scan && <p>Packing No : <span className="font-medium">{packingNo}</span></p>}
                 {invPolicy?.require_scan_pick_location && <p>Location : <span className="font-medium">{scanLocation}</span></p>}
-                <p>EAN : <span className="font-mono font-medium">{scanBarcode}</span></p>
+                <p>EAN scanned : <span className="font-mono font-medium">{scanBarcode}</span></p>
+                {scanUom && <p>Scan UOM : <span className="font-medium">{scanUom}</span></p>}
+                {scanConversionRate > 0 && <p>Conversion : <span className="font-semibold text-green-700">1 {scanUom || scanBaseUom} = {scanConversionRate} {scanBaseUom}</span></p>}
                 {parsedQR?.product && <p>Product : <span className="font-mono font-medium">{parsedQR.product}</span></p>}
                 {isQrMode && parsedQR?.cartonSerial && <p>Carton : <span className="font-mono font-medium">{parsedQR.cartonSerial}</span></p>}
               </div>
@@ -1645,11 +1760,20 @@ const CheckingPage = () => {
                 /* Quantity Form */
                 <form onSubmit={handleQuantitySubmit} className="space-y-3">
                   <div className="flex items-center space-x-2">
-                    <label htmlFor="qty" className="text-sm font-bold text-gray-700 whitespace-nowrap">Qty / Unit</label>
-                    <Input min={1} type="number" id="qty" className="h-8 text-sm" value={scanQty} autoComplete="off"
+                    <label htmlFor="qty" className="text-sm font-bold text-gray-700 whitespace-nowrap">Qty / UOM</label>
+                    <Input min={1} type="number" id="qty" className="h-8 text-sm w-28" value={scanQty} autoComplete="off"
                       onChange={(e) => { const v = e.target.value; if (v === "") { setScanQty(""); return; } const n = Number(v); setScanQty(n < 1 ? 1 : n); }}
                       onWheel={(e) => (e.target as HTMLInputElement).blur()} />
-                    <Input readOnly type="text" id="uom" className="h-8 text-sm w-20" value={scanUom} />
+                    <Input readOnly type="text" id="uom" className="h-8 text-sm w-24" value={scanUom} />
+                  </div>
+                  <div className="rounded-md border border-green-200 bg-green-50 px-3 py-2 text-sm">
+                    <div className="text-gray-600">Equivalent quantity in base UOM</div>
+                    <div className="font-semibold text-green-700">
+                      {(Number(scanQty) > 0 ? Number(scanQty) : 0) * scanConversionRate} {scanBaseUom}
+                    </div>
+                    <div className="text-xs text-gray-500">
+                      {Number(scanQty) > 0 ? Number(scanQty) : 0} {scanUom} × {scanConversionRate}
+                    </div>
                   </div>
                   <div className="flex flex-col sm:flex-row gap-2">
                     <Button type="submit" className="w-full" disabled={isSubmit}>

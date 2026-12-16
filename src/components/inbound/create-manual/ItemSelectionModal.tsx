@@ -221,7 +221,7 @@ const ItemSelectionModal = ({
           <div className="relative">
             <Search className="absolute left-3 top-3 h-4 w-4 text-gray-400" />
             <Input
-              placeholder="Search by item code, item name, or barcode..."
+              placeholder="Search by item code, or item name..."
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
               className="pl-10"
@@ -247,7 +247,7 @@ const ItemSelectionModal = ({
                   <th className="p-2 border w-12">No.</th>
                   <th className="p-2 border">Item Code</th>
                   <th className="p-2 border">Item Name</th>
-                  <th className="p-2 border">Barcode</th>
+                  {/* <th className="p-2 border">Barcode</th> */}
                   <th className="p-2 border w-20">UoM</th>
                   <th className="p-2 border w-20">Serial</th>
                   <th className="p-2 border">Group</th>
@@ -280,7 +280,7 @@ const ItemSelectionModal = ({
                         {item.item_code}
                       </td>
                       <td className="p-2 border">{item.item_name}</td>
-                      <td className="p-2 border">{item.barcode}</td>
+                      {/* <td className="p-2 border">{item.barcode}</td> */}
                       <td className="p-2 border text-center">{item.uom}</td>
                       <td className="p-2 border text-center">
                         <span
@@ -293,7 +293,7 @@ const ItemSelectionModal = ({
                         </span>
                       </td>
                       <td className="p-2 border">{item?.group}</td>
-                      <td className="p-2 border">{item?.category}</td>
+                      <td className="p-2 border w-32">{item?.category}</td>
                     </tr>
                   );
                 })}

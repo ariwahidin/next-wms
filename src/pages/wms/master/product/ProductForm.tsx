@@ -46,6 +46,13 @@ export default function ProductForm({
   const [itemName, setItemName] = useState("");
   const [unitModel, setUnitModel] = useState("");
   const [gmc, setGmc] = useState("");
+  const [eanCarton, setEanCarton] = useState("");
+  const [eanGross, setEanGross] = useState("");
+  const [eanBox, setEanBox] = useState("");
+  const [eanDozen, setEanDozen] = useState("");
+  const [eanCase, setEanCase] = useState("");
+  const [eanSet, setEanSet] = useState("");
+  const [eanPack, setEanPack] = useState("");
   const [cbm, setCbm] = useState<number | "">("");
   const [width, setWidth] = useState<number | "">("");
   const [length, setLength] = useState<number | "">("");
@@ -154,6 +161,13 @@ export default function ProductForm({
     setItemName(editData.item_name || "");
     setUnitModel(editData.unit_model || "");
     setGmc(editData.barcode || editData.gmc || "");
+    setEanCarton(editData.ean_carton || "");
+    setEanGross(editData.ean_gross || "");
+    setEanBox(editData.ean_box || "");
+    setEanDozen(editData.ean_dozen || "");
+    setEanCase(editData.ean_case || "");
+    setEanSet(editData.ean_set || "");
+    setEanPack(editData.ean_pack || "");
     setCbm(typeof editData.cbm === "number" ? editData.cbm : "");
     setLength(typeof editData.length === "number" ? editData.length : "");
     setWidth(typeof editData.width === "number" ? editData.width : "");
@@ -214,6 +228,8 @@ export default function ProductForm({
     setItemName("");
     setUnitModel("");
     setGmc("");
+    setEanCarton(""); setEanGross(""); setEanBox("");
+    setEanDozen(""); setEanCase(""); setEanSet(""); setEanPack("");
     setCbm("");
     setHeight("");
     setWidth("");
@@ -274,6 +290,13 @@ export default function ProductForm({
         item_name: itemName,
         unit_model: unitModel,
         gmc: gmc.toUpperCase(),
+        ean_carton: eanCarton.trim().toUpperCase(),
+        ean_gross: eanGross.trim().toUpperCase(),
+        ean_box: eanBox.trim().toUpperCase(),
+        ean_dozen: eanDozen.trim().toUpperCase(),
+        ean_case: eanCase.trim().toUpperCase(),
+        ean_set: eanSet.trim().toUpperCase(),
+        ean_pack: eanPack.trim().toUpperCase(),
         cbm: cbm === "" ? 0 : Number(cbm),
         width: width === "" ? 0 : Number(width),
         length: length === "" ? 0 : Number(length),
@@ -432,6 +455,28 @@ export default function ProductForm({
                   onChange={(e) => setGmc(e.target.value.toUpperCase())}
                   placeholder="Entry Ean / Barcode / GMC"
                 />
+              </div>
+
+              {/* Package EANs */}
+              <div className="md:col-span-2 rounded-lg border p-4 space-y-3">
+                <div className="font-semibold text-sm">Additional EAN by UOM</div>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                  {[
+                    ["EAN Carton", eanCarton, setEanCarton],
+                    ["EAN Gross", eanGross, setEanGross],
+                    ["EAN Box", eanBox, setEanBox],
+                    ["EAN Dozen", eanDozen, setEanDozen],
+                    ["EAN Case", eanCase, setEanCase],
+                    ["EAN Set", eanSet, setEanSet],
+                    ["EAN Pack", eanPack, setEanPack],
+                  ].map(([label, value, setter]: any) => (
+                    <div className="flex flex-col gap-2" key={label}>
+                      <Label>{label}</Label>
+                      <Input value={value} onChange={(e) => setter(e.target.value.toUpperCase())} placeholder={`Entry ${label}`} />
+                    </div>
+                  ))}
+                </div>
+                <p className="text-xs text-muted-foreground">Leave blank when the product does not have an EAN for that packaging UOM.</p>
               </div>
 
               {/* Base UOM */}

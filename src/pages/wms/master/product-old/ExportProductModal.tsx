@@ -46,6 +46,19 @@ interface Product {
   has_adaptor: string;
   remarks: string;
   user_def1: string;
+  qty_per_carton: number;
+  item_code2: string;
+  item_code3: string;
+  pcs_per_box: number;
+  pcs_per_dozen: number;
+  pcs_per_set: number;
+  pcs_per_pack: number;
+  pcs_per_case: number;
+  pcs_per_gross: number;
+  cbm_per_carton: number;
+  cbm_per_pcs: number;
+  tonnage_per_carton: number;
+  tonnage_per_pcs: number;
   CreatedAt: string;
 }
 
@@ -120,59 +133,73 @@ export default function ExportProductModal({
           return;
         }
 
-        const exportData = products.map((p, index) => ({
-          No: index + 1,
-          "Product Number": p.product_number,
-          "Owner Code": p.owner_code,
-          "Item Code": p.item_code,
-          "Item Name": p.item_name,
-          "Unit Model": p.unit_model,
-          "Barcode": p.barcode,
-          "GMC": p.gmc,
-          "UoM": p.uom,
-          "Group": p.group,
-          "Category": p.category,
-          "Width (cm)": p.width,
-          "Length (cm)": p.length,
-          "Height (cm)": p.height,
-          "Weight (kg)": p.weight,
-          "CBM": p.cbm,
-          "Color": p.color,
-          "Has Serial": p.has_serial,
-          "Has Warranty": p.has_waranty,
-          "Has Adaptor": p.has_adaptor,
-          "Manual Book": p.manual_book,
-          "User Def 1": p.user_def1,
-          "Remarks": p.remarks,
-          "Created At": new Date(p.CreatedAt).toLocaleString("id-ID"),
+        // Keep this column order identical to the downloadable import template.
+        // The export can therefore be used directly as an import workbook.
+        const exportData = products.map((p) => ({
+          ITEM_CODE: p.item_code ?? "",
+          ITEM_NAME: p.item_name ?? "",
+          UNIT_MODEL: p.unit_model ?? "",
+          WIDTH_CM: p.width ?? 0,
+          LENGTH_CM: p.length ?? 0,
+          HEIGHT_CM: p.height ?? 0,
+          EAN: p.gmc || p.barcode || "",
+          WEIGHT_KG: p.weight ?? 0,
+          COLOR: p.color ?? "",
+          GROUP: p.group ?? "",
+          CATEGORY: p.category ?? "",
+          SERIAL: p.has_serial ?? "N",
+          WARRANTY: p.has_waranty ?? "N",
+          ADAPTOR: p.has_adaptor ?? "N",
+          MANUAL_BOOK: p.manual_book ?? "N",
+          UOM: p.uom ?? "",
+          OWNER_CODE: p.owner_code ?? "",
+          ITEM_CODE2: p.item_code2 ?? "",
+          ITEM_CODE3: p.item_code3 ?? "",
+          PCS_PER_BOX: p.pcs_per_box ?? 0,
+          PCS_PER_DOZEN: p.pcs_per_dozen ?? 0,
+          PCS_PER_SET: p.pcs_per_set ?? 0,
+          PCS_PER_PACK: p.pcs_per_pack ?? 0,
+          PCS_PER_CASE: p.pcs_per_case ?? 0,
+          PCS_PER_GROSS: p.pcs_per_gross ?? 0,
+          CBM_PER_CARTON: p.cbm_per_carton ?? 0,
+          CBM_PER_PCS: p.cbm_per_pcs ?? 0,
+          TONAGE_PER_CARTON: p.tonnage_per_carton ?? 0,
+          TONAGE_PER_PCS: p.tonnage_per_pcs ?? 0,
+          QTY_PER_CARTON: p.qty_per_carton ?? 0,
         }));
 
         const ws = utils.json_to_sheet(exportData);
         ws["!cols"] = [
-          { wch: 5 },   // No
-          { wch: 15 },  // Product Number
-          { wch: 12 },  // Owner Code
-          { wch: 15 },  // Item Code
-          { wch: 35 },  // Item Name
-          { wch: 18 },  // Unit Model
-          { wch: 15 },  // Barcode
-          { wch: 15 },  // GMC
-          { wch: 8 },   // UoM
-          { wch: 15 },  // Group
-          { wch: 15 },  // Category
-          { wch: 12 },  // Width
-          { wch: 12 },  // Length
-          { wch: 12 },  // Height
-          { wch: 12 },  // Weight
-          { wch: 10 },  // CBM
-          { wch: 12 },  // Color
-          { wch: 12 },  // Has Serial
-          { wch: 14 },  // Has Warranty
-          { wch: 12 },  // Has Adaptor
-          { wch: 12 },  // Manual Book
-          { wch: 15 },  // User Def 1
-          { wch: 25 },  // Remarks
-          { wch: 20 },  // Created At
+          { wch: 18 }, // ITEM_CODE
+          { wch: 35 }, // ITEM_NAME
+          { wch: 18 }, // UNIT_MODEL
+          { wch: 12 }, // WIDTH_CM
+          { wch: 12 }, // LENGTH_CM
+          { wch: 12 }, // HEIGHT_CM
+          { wch: 18 }, // EAN
+          { wch: 12 }, // WEIGHT_KG
+          { wch: 14 }, // COLOR
+          { wch: 18 }, // GROUP
+          { wch: 18 }, // CATEGORY
+          { wch: 12 }, // SERIAL
+          { wch: 12 }, // WARRANTY
+          { wch: 12 }, // ADAPTOR
+          { wch: 14 }, // MANUAL_BOOK
+          { wch: 10 }, // UOM
+          { wch: 15 }, // OWNER_CODE
+          { wch: 18 }, // ITEM_CODE2
+          { wch: 18 }, // ITEM_CODE3
+          { wch: 14 }, // PCS_PER_BOX
+          { wch: 16 }, // PCS_PER_DOZEN
+          { wch: 14 }, // PCS_PER_SET
+          { wch: 14 }, // PCS_PER_PACK
+          { wch: 14 }, // PCS_PER_CASE
+          { wch: 15 }, // PCS_PER_GROSS
+          { wch: 18 }, // CBM_PER_CARTON
+          { wch: 15 }, // CBM_PER_PCS
+          { wch: 20 }, // TONAGE_PER_CARTON
+          { wch: 18 }, // TONAGE_PER_PCS
+          { wch: 16 }, // QTY_PER_CARTON
         ];
 
         const wb = utils.book_new();

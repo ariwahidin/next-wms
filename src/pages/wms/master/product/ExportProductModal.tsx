@@ -31,6 +31,8 @@ interface Product {
   unit_model: string;
   barcode: string;
   gmc: string;
+  ean_carton: string; ean_gross: string; ean_box: string;
+  ean_dozen: string; ean_case: string; ean_set: string; ean_pack: string;
   width: number;
   length: number;
   height: number;
@@ -57,8 +59,8 @@ interface Product {
   pcs_per_gross: number;
   cbm_per_carton: number;
   cbm_per_pcs: number;
-  tonnage_per_carton: number;
-  tonnage_per_pcs: number;
+  tonage_per_carton: number;
+  tonage_per_pcs: number;
   CreatedAt: string;
 }
 
@@ -163,9 +165,16 @@ export default function ExportProductModal({
           PCS_PER_GROSS: p.pcs_per_gross ?? 0,
           CBM_PER_CARTON: p.cbm_per_carton ?? 0,
           CBM_PER_PCS: p.cbm_per_pcs ?? 0,
-          TONAGE_PER_CARTON: p.tonnage_per_carton ?? 0,
-          TONAGE_PER_PCS: p.tonnage_per_pcs ?? 0,
+          TONAGE_PER_CARTON: p.tonage_per_carton ?? 0,
+          TONAGE_PER_PCS: p.tonage_per_pcs ?? 0,
           QTY_PER_CARTON: p.qty_per_carton ?? 0,
+          EAN_CARTON: p.ean_carton ?? "",
+          EAN_GROSS: p.ean_gross ?? "",
+          EAN_BOX: p.ean_box ?? "",
+          EAN_DOZEN: p.ean_dozen ?? "",
+          EAN_CASE: p.ean_case ?? "",
+          EAN_SET: p.ean_set ?? "",
+          EAN_PACK: p.ean_pack ?? "",
         }));
 
         const ws = utils.json_to_sheet(exportData);
@@ -200,6 +209,8 @@ export default function ExportProductModal({
           { wch: 20 }, // TONAGE_PER_CARTON
           { wch: 18 }, // TONAGE_PER_PCS
           { wch: 16 }, // QTY_PER_CARTON
+          { wch: 20 }, { wch: 20 }, { wch: 20 }, { wch: 20 },
+          { wch: 20 }, { wch: 20 }, { wch: 20 }, // package EANs
         ];
 
         const wb = utils.book_new();
