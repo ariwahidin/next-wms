@@ -5,6 +5,11 @@ export interface HeaderSPK {
   transporter_code?: string;
   transporter_name?: string;
   order_type?: string;
+  origin?: string;
+  destination?: string;
+  service_moda?: string;
+  service_type?: string;
+  charge_uom?: string;
   status?: string;
   mode?: "create" | "edit";
   driver?: string;

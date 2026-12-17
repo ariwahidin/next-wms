@@ -172,6 +172,11 @@ export default function SuratJalanPrint({
 
   return (
     <div className="sj-print bg-white text-black">
+      {String(header.status || "").toUpperCase() === "DRAFT" && (
+        <div className="sj-status-watermark" aria-label="Surat Jalan not released">
+          NOT RELEASED
+        </div>
+      )}
 
       {/* COMPANY LETTERHEAD */}
       <div className="sj-letterhead">
@@ -505,6 +510,24 @@ export default function SuratJalanPrint({
           font-size: 12px;
         }
 
+        .sj-status-watermark {
+          position: fixed;
+          top: 50%;
+          left: 50%;
+          z-index: 10;
+          transform: translate(-50%, -50%) rotate(-30deg);
+          border: 6px solid rgba(185, 28, 28, 0.2);
+          padding: 10px 24px;
+          color: rgba(185, 28, 28, 0.2);
+          font-size: clamp(36px, 8vw, 80px);
+          font-weight: 900;
+          letter-spacing: 0.12em;
+          line-height: 1;
+          white-space: nowrap;
+          pointer-events: none;
+          user-select: none;
+        }
+
         /* COMPANY LETTERHEAD */
 
         .sj-letterhead {
@@ -730,6 +753,12 @@ export default function SuratJalanPrint({
             font-size: 9.5pt !important;
             font-weight: 500;
             line-height: 1.35;
+            -webkit-print-color-adjust: exact !important;
+            print-color-adjust: exact !important;
+          }
+
+          .sj-status-watermark {
+            position: fixed;
             -webkit-print-color-adjust: exact !important;
             print-color-adjust: exact !important;
           }

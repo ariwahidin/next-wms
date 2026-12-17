@@ -283,9 +283,8 @@ export default function ItemFormTable({
     0
   );
 
-  const isReadOnly =
-    headerForm.status === "loaded" ||
-    headerForm.status === "confirmed";
+  const normalizedStatus = String(headerForm.status || "").trim().toLowerCase();
+  const isReadOnly = normalizedStatus === "loaded" || normalizedStatus === "confirmed";
 
   // =========================================================
   // RENDER

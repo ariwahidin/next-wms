@@ -42,6 +42,10 @@ export default function ManualForm() {
   const [trucks, setTrucks] = useState<Truck[]>([]);
   const [driverPhone, setDriverPhone] = useState<string>(""); // State untuk menyimpan nomor telepon driver
   const [transporterOptions, setTransporterOptions] = useState<ItemOptions[]>([]);
+  const [cityOptions, setCityOptions] = useState<ItemOptions[]>([]);
+  const [serviceModaOptions, setServiceModaOptions] = useState<ItemOptions[]>([]);
+  const [serviceTypeOptions, setServiceTypeOptions] = useState<ItemOptions[]>([]);
+  const [chargeUomOptions, setChargeUomOptions] = useState<ItemOptions[]>([]);
 
   // ── Order Type Options (diperluas) ──────────────────────────────────────────
   const ordertypeOptions: ItemOptions[] = [
@@ -58,12 +62,17 @@ export default function ManualForm() {
   ]);
 
   const { can } = usePermission()
+  const isLoaded = String(formData.status || "").trim().toLowerCase() === "loaded";
 
   const fetchData = async () => {
     try {
-      const [transporters, trucksRes] = await Promise.all([
+      const [transporters, trucksRes, citiesRes, modaRes, serviceTypeRes, chargeUomRes] = await Promise.all([
         api.get("/transporters"),
         api.get("/trucks"),
+        api.get("/cities?active_only=true"),
+        api.get("/service-moda?active_only=true"),
+        api.get("/service-types?active_only=true"),
+        api.get("/charge-uoms?active_only=true"),
       ]);
 
       if (transporters.data.success && trucksRes.data.success) {
@@ -75,6 +84,11 @@ export default function ManualForm() {
           }))
         );
         setTrucks(trucksRes.data.data);
+        const toOptions = (rows: any[]) => (rows || []).map((row: any) => ({ value: row.code, label: row.name === row.code ? row.code : `${row.code} - ${row.name}` }));
+        setCityOptions(toOptions(citiesRes.data.data));
+        setServiceModaOptions(toOptions(modaRes.data.data));
+        setServiceTypeOptions(toOptions(serviceTypeRes.data.data));
+        setChargeUomOptions(toOptions(chargeUomRes.data.data));
         setTruckTypeOptions(
           trucksRes.data.data.map((item: Truck) => ({
             value: item.name,
@@ -119,7 +133,15 @@ export default function ManualForm() {
     try {
       const res = await api[method](
         endpoint,
-        { ...formData, items: muatan },
+        {
+          ...formData,
+          origin: formData.origin || "",
+          destination: formData.destination || "",
+          service_moda: formData.service_moda || "",
+          service_type: formData.service_type || "",
+          charge_uom: formData.charge_uom || "",
+          items: muatan,
+        },
         { withCredentials: true }
       );
 
@@ -244,6 +266,11 @@ export default function ManualForm() {
 
         </TabsList>
 
+        {isLoaded && (
+          <div className="mb-4 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+            This SPK is loaded and read-only. Reopen it first if changes are required.
+          </div>
+        )}
 
         <TabsContent value="spk">
 
@@ -261,7 +288,7 @@ export default function ManualForm() {
 
 
 
-              {formData.status !== "loaded" && can("shipment", "create") && (
+              {!isLoaded && can("shipment", "create") && (
                 <Button
                   variant="outline"
                   className="bg-blue-500 text-white hover:bg-blue-600 h-8"
@@ -288,7 +315,7 @@ export default function ManualForm() {
           </div>
 
           {/* Form Grid */}
-          <div className="grid grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 gap-4 xl:grid-cols-3">
             {/* Left Column */}
 
 
@@ -330,6 +357,7 @@ export default function ManualForm() {
                 <span className="shrink-0">:</span>
                 <div className="flex-1">
                   <DatePicker
+                    disabled={isLoaded}
                     selected={formData.order_date ? parseISO(formData.order_date) : null}
                     onChange={(date: Date | null) => {
                       if (date)
@@ -352,6 +380,7 @@ export default function ManualForm() {
                 <span className="shrink-0">:</span>
                 <div className="flex-1">
                   <Select
+                    isDisabled={isLoaded}
                     value={transporterOptions.find(
                       (o) => o.value === formData.transporter_code
                     )}
@@ -379,6 +408,7 @@ export default function ManualForm() {
                 <span className="shrink-0">:</span>
                 <div className="flex-1">
                   <Select
+                    isDisabled={isLoaded}
                     className="w-80"
                     value={truckTypeOptions.find((o) => o.value === formData.truck_type)}
                     options={truckTypeOptions}
@@ -397,6 +427,7 @@ export default function ManualForm() {
                 <span className="shrink-0">:</span>
                 <div className="flex-1">
                   <Input
+                    disabled={isLoaded}
                     autoComplete="off"
                     id="Driver"
                     style={{ fontSize: "12px" }}
@@ -414,6 +445,7 @@ export default function ManualForm() {
                 <span className="shrink-0">:</span>
                 <div className="flex-1">
                   <Input
+                    disabled={isLoaded}
                     autoComplete="off"
                     id="TruckNo"
                     style={{ fontSize: "12px" }}
@@ -429,12 +461,13 @@ export default function ManualForm() {
             <div className="bg-white-200 p-0 space-y-1">
 
               <div className="flex items-center gap-2">
-                <Label className="w-32 text-left shrink-0" style={{ fontSize: "12px" }}>
+                <Label className="w-24 text-left shrink-0" style={{ fontSize: "12px" }}>
                   Drver Phone
                 </Label>
                 <span className="shrink-0">:</span>
                 <div className="flex-1">
                   <Input
+                    disabled={isLoaded}
                     autoComplete="off"
                     id="DriverPhone"
                     style={{ fontSize: "12px" }}
@@ -446,13 +479,14 @@ export default function ManualForm() {
               </div>
 
               <div className="flex items-center gap-2">
-                <Label className="w-32 text-left shrink-0" style={{ fontSize: "12px" }}>
+                <Label className="w-24 text-left shrink-0" style={{ fontSize: "12px" }}>
                   Order Type
                 </Label>
                 <span className="shrink-0">:</span>
                 <div className="flex-1">
                   {/* ── Opsi diperluas: TRIP, MULTI DROP, B2B - Consignment, B2B - Normal, B2C - Marketplace ── */}
                   <Select
+                    isDisabled={isLoaded}
                     className="w-56"
                     value={ordertypeOptions.find((o) => o.value === formData.order_type)}
                     options={ordertypeOptions}
@@ -464,12 +498,13 @@ export default function ManualForm() {
               </div>
 
               <div className="flex items-center gap-2">
-                <Label className="w-32 text-left shrink-0" style={{ fontSize: "12px" }}>
+                <Label className="w-24 text-left shrink-0" style={{ fontSize: "12px" }}>
                   Load Date
                 </Label>
                 <span className="shrink-0">:</span>
                 <div className="flex">
                   <DatePicker
+                    disabled={isLoaded}
                     selected={formData.load_date ? parseISO(formData.load_date) : null}
                     onChange={(date: Date | null) => {
                       if (date)
@@ -486,12 +521,13 @@ export default function ManualForm() {
               </div>
 
               <div className="flex items-center gap-2">
-                <Label className="w-32 text-left shrink-0" style={{ fontSize: "12px" }}>
+                <Label className="w-24 text-left shrink-0" style={{ fontSize: "12px" }}>
                   Start/Finish Load
                 </Label>
                 <span className="shrink-0">:</span>
                 <div className="flex gap-2">
                   <Input
+                    disabled={isLoaded}
                     id="startTime"
                     type="time"
                     style={{ width: "160px", fontSize: "12px" }}
@@ -501,6 +537,7 @@ export default function ManualForm() {
                     }
                   />
                   <Input
+                    disabled={isLoaded}
                     id="endTime"
                     type="time"
                     style={{ width: "160px", fontSize: "12px" }}
@@ -513,12 +550,13 @@ export default function ManualForm() {
               </div>
 
               <div className="flex items-center gap-2">
-                <Label className="w-32 text-left shrink-0" style={{ fontSize: "12px" }}>
+                <Label className="w-24 text-left shrink-0" style={{ fontSize: "12px" }}>
                   Remarks
                 </Label>
                 <span className="shrink-0">:</span>
                 <div className="flex gap-2">
                   <Textarea
+                    disabled={isLoaded}
                     id="remarks"
                     style={{ width: "325px", fontSize: "12px", height: "40px" }}
                     value={formData.remarks}
@@ -526,6 +564,32 @@ export default function ManualForm() {
                   />
                 </div>
               </div>
+            </div>
+
+            {/* Integration fields stay together in the third column. */}
+            <div className="bg-white-200 p-0 space-y-1">
+              {([
+                ["Origin", "origin", cityOptions],
+                ["Destination", "destination", cityOptions],
+                ["Service Moda", "service_moda", serviceModaOptions],
+                ["Service Type", "service_type", serviceTypeOptions],
+                ["Charge UOM", "charge_uom", chargeUomOptions],
+              ] as const).map(([label, key, options]) => (
+                <div className="flex items-center gap-2" key={key}>
+                  <Label className="w-32 text-left shrink-0" style={{ fontSize: "12px" }}>{label}</Label>
+                  <span className="shrink-0">:</span>
+                  <div className="flex-1 min-w-0">
+                    <Select
+                      isDisabled={isLoaded}
+                      className="w-full"
+                      options={options}
+                      value={options.find((option) => option.value === formData[key])}
+                      onChange={(option) => setFormData((current) => ({ ...current, [key]: option?.value || "" }))}
+                      placeholder={`Select ${label.toLowerCase()}`}
+                    />
+                  </div>
+                </div>
+              ))}
             </div>
           </div>
 

@@ -31,7 +31,7 @@ export default function ItemPackagingPage() {
             setLoading(true);
             const response = await itemPackagingAPI.getAll(page, 10, search);
             setItems(response.data);
-            setTotalPages(response.meta.total_pages);
+            setTotalPages(Math.max(1, response.meta?.total_pages ?? 1));
         } catch (error) {
             console.error("Failed to fetch items:", error);
         } finally {

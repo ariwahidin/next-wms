@@ -101,14 +101,14 @@ export default function SuratJalanPrintPage() {
 
             <div className="mb-4 flex flex-wrap justify-end gap-2 print:hidden">
 
-                {/* {data.header.status === "DRAFT" && (
+                {String(data.header.status || "").toUpperCase() === "DRAFT" && (
                     <button
-                        className="rounded border px-4 py-2"
+                        className="rounded bg-emerald-600 px-4 py-2 font-medium text-white hover:bg-emerald-700"
                         onClick={() => action("release")}
                     >
-                        Release
+                        Release Surat Jalan
                     </button>
-                )} */}
+                )}
 
                 {/* {data.header.status === "RELEASED" && (
                     <button

@@ -43,15 +43,17 @@ api.interceptors.response.use(
     }
 
     console.log("API Error Response:", err.response);
-    eventBus.emit("showAlert", {
-      title: "Error!",
-      description:
-        err.response?.data?.error || // ini error asli dari backend
-        err.response?.data?.message || // ini error custom dari backend
-        err.message ||
-        "Something went wrong with the request",
-      type: "error",
-    });
+    if (!err.response?.data?.tms_errors) {
+      eventBus.emit("showAlert", {
+        title: "Error!",
+        description:
+          err.response?.data?.error || // ini error asli dari backend
+          err.response?.data?.message || // ini error custom dari backend
+          err.message ||
+          "Something went wrong with the request",
+        type: "error",
+      });
+    }
 
 
 
@@ -79,7 +81,7 @@ api.interceptors.response.use(
 
     return Promise.resolve({
       success: false,
-      data: {},
+      data: err.response?.data || {},
       error: true,
       errors: err.response?.data?.errors || null,
       validation_errors: err.response?.data?.validation_errors || null,

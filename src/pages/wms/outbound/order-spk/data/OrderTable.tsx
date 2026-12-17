@@ -22,6 +22,7 @@ import {
   FileSearch,
   Highlighter,
   FileText,
+  CircleAlert,
 } from "lucide-react";
 import useSWR from "swr";
 import {
@@ -109,6 +110,86 @@ const fetcher = (url: string) =>
     }
     return [];
   });
+
+const getStatusErrorMessages = (error: any, fallback: string) => {
+  const data = error?.response?.data ?? error?.data ?? error ?? {};
+  const messages: string[] = [];
+  const formatTmsOutput = (value: unknown) => {
+    const raw = String(value ?? "").replace(/^TMS returned HTTP \d+:\s*/, "").trim();
+    if (!raw) return "";
+    try {
+      const parsed = JSON.parse(raw);
+      if (parsed?.details) {
+        const details = parsed.details;
+        const fieldLabels: Record<string, string> = {
+          vendorPlan: "Vendor plan",
+          origin: "Origin",
+          destination: "Destination",
+          serviceModa: "Service mode",
+          truckSize: "Truck size",
+        };
+        const lines = [parsed.message || "Buy rate was not found."];
+        const mismatchedFields = Array.isArray(details.possibleMismatchedFields)
+          ? details.possibleMismatchedFields.map((field: string) => fieldLabels[field] || field)
+          : [];
+        if (mismatchedFields.length > 0) {
+          lines.push(`Fields to check: ${mismatchedFields.join(", ")}.`);
+        }
+
+        const criteria = details.searchedCriteria;
+        if (criteria) {
+          const submittedValues = [
+            ["Vendor plan", criteria.vendorPlan],
+            ["Origin", criteria.origin],
+            ["Destination", criteria.destination],
+            ["Service mode", criteria.serviceModa],
+            ["Truck size", criteria.truckSize],
+          ]
+            .filter(([, fieldValue]) => fieldValue !== null && fieldValue !== undefined && fieldValue !== "")
+            .map(([label, fieldValue]) => `${label}: ${fieldValue}`);
+          if (submittedValues.length > 0) lines.push(`Submitted values: ${submittedValues.join(" · ")}`);
+        }
+
+        const nearestRates = Array.isArray(details.nearestAvailableBuyRates)
+          ? details.nearestAvailableBuyRates
+          : [];
+        if (nearestRates.length > 0) {
+          lines.push("Closest available buy rates:");
+          nearestRates.forEach((rate: any) => {
+            const route = [rate.origin || "—", rate.destination || "—"].join(" → ");
+            const vehicle = [rate.serviceModa, rate.truckSize].filter(Boolean).join(" / ");
+            const differences = Array.isArray(rate.mismatchedFields)
+              ? rate.mismatchedFields.map((field: string) => fieldLabels[field] || field)
+              : [];
+            const differenceText = differences.length > 0 ? ` (differs: ${differences.join(", ")})` : "";
+            lines.push(`• Rate #${rate.id}: ${route}${vehicle ? ` · ${vehicle}` : ""}${differenceText}`);
+          });
+        }
+        return lines.join("\n");
+      }
+      if (typeof parsed?.message === "string") return parsed.message;
+      if (typeof parsed?.error === "string") return parsed.error;
+      if (typeof parsed?.detail === "string") return parsed.detail;
+      return JSON.stringify(parsed, null, 2);
+    } catch {
+      return raw;
+    }
+  };
+
+  if (data.tms_errors && typeof data.tms_errors === "object") {
+    const entries = Object.entries(data.tms_errors as Record<string, unknown>);
+    entries.forEach(([orderNo, output]) => {
+      const formatted = formatTmsOutput(output);
+      if (formatted) messages.push(entries.length > 1 ? `SPK ${orderNo}\n${formatted}` : formatted);
+    });
+  }
+  if (messages.length === 0) {
+    const directOutput = data.tms_output ?? data.error ?? data.message ?? error?.message ?? fallback;
+    const formatted = formatTmsOutput(directOutput);
+    if (formatted) messages.push(formatted);
+  }
+  return [...new Set(messages)];
+};
 
 // ─── Outside-component handlers ───────────────────────────────────────────────
 
@@ -531,6 +612,7 @@ const GridSkeleton = () => (
 const OrderTable = () => {
   const { showAlert, notify } = useAlert();
   const [selectedRows, setSelectedRows] = useState<any[]>([]);
+  const [statusErrors, setStatusErrors] = useState<string[]>([]);
   const userRedux = useAppSelector((state) => state.user);
   const { can } = usePermission();
 
@@ -576,6 +658,7 @@ const OrderTable = () => {
         `Are you sure you want to change the status of order ${orderNo} to "${newStatus}"?`,
         "error",
         async () => {
+          setStatusErrors([]);
           try {
             const res = await api.patch(
               "/order/status",
@@ -583,11 +666,14 @@ const OrderTable = () => {
               { withCredentials: true }
             );
             if (res.data.success) {
+              setStatusErrors([]);
               eventBus.emit("showAlert", { title: "Success!", description: res.data.message, type: "success" });
               mutate();
+            } else {
+              setStatusErrors(getStatusErrorMessages(res.data, "Failed to update status"));
             }
-          } catch {
-            eventBus.emit("showAlert", { title: "Error", description: "Failed to update status", type: "error" });
+          } catch (error: any) {
+            setStatusErrors(getStatusErrorMessages(error, "Failed to update status"));
           }
         }
       );
@@ -610,6 +696,7 @@ const OrderTable = () => {
         `Update ${orderNos.length} selected order(s) to "${newStatus}"?`,
         "error",
         async () => {
+          setStatusErrors([]);
           try {
             const res = await api.patch(
               "/order/status",
@@ -617,13 +704,16 @@ const OrderTable = () => {
               { withCredentials: true }
             );
             if (res.data.success) {
+              setStatusErrors([]);
               eventBus.emit("showAlert", { title: "Success!", description: res.data.message, type: "success" });
               mutate();
               gridRef.current?.api?.deselectAll();
               setSelectedRows([]);
+            } else {
+              setStatusErrors(getStatusErrorMessages(res.data, "Failed to update the selected orders"));
             }
-          } catch {
-            eventBus.emit("showAlert", { title: "Error", description: "Failed to bulk update status", type: "error" });
+          } catch (error: any) {
+            setStatusErrors(getStatusErrorMessages(error, "Failed to update the selected orders"));
           }
         }
       );
@@ -873,6 +963,37 @@ const OrderTable = () => {
   return (
     <>
       {/* ── Toolbar ── */}
+      {statusErrors.length > 0 && (
+        <section
+          role="alert"
+          aria-live="assertive"
+          className="mb-3 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-red-900 shadow-sm"
+        >
+          <div className="flex items-start gap-3">
+            <CircleAlert className="mt-0.5 h-5 w-5 shrink-0 text-red-600" aria-hidden="true" />
+            <div className="min-w-0 flex-1">
+              <h2 className="text-sm font-semibold">TMS Error</h2>
+              <ul className="mt-2 space-y-2 text-sm text-red-800">
+                {statusErrors.map((message, index) => (
+                  <li key={`${index}-${message}`} className="whitespace-pre-wrap break-words rounded-md border border-red-200 bg-white/70 px-3 py-2">
+                    {message}
+                  </li>
+                ))}
+              </ul>
+            </div>
+            <button
+              type="button"
+              onClick={() => setStatusErrors([])}
+              className="rounded p-1 text-red-700 transition hover:bg-red-100 focus:outline-none focus:ring-2 focus:ring-red-500"
+              aria-label="Tutup daftar error"
+              title="Tutup"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+        </section>
+      )}
+
       <div className="flex items-center justify-between pb-3">
         <div className="flex items-center gap-2">
           {can("shipment", "create") && (

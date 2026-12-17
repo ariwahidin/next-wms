@@ -1025,6 +1025,12 @@ const SPKSheetPrint = () => {
 
   return (
     <div style={{ padding: "10px", fontFamily: "Arial" }}>
+      {String(order?.status || "").trim().toLowerCase() === "open" && (
+        <div className="spk-status-watermark" aria-label="SPK not yet loaded">
+          NOT YET LOADED
+        </div>
+      )}
+
       {/* EXPORT BUTTON */}
       <div className="no-print" style={actionContainer}>
         <button
@@ -1402,9 +1408,33 @@ const SPKSheetPrint = () => {
 
       {/* PRINT STYLE */}
       <style jsx>{`
+        .spk-status-watermark {
+          position: fixed;
+          top: 50%;
+          left: 50%;
+          z-index: 10;
+          transform: translate(-50%, -50%) rotate(-30deg);
+          border: 6px solid rgba(185, 28, 28, 0.2);
+          padding: 10px 24px;
+          color: rgba(185, 28, 28, 0.2);
+          font-size: clamp(32px, 8vw, 76px);
+          font-weight: 900;
+          letter-spacing: 0.12em;
+          line-height: 1;
+          white-space: nowrap;
+          pointer-events: none;
+          user-select: none;
+        }
+
         @media print {
           .no-print {
             display: none !important;
+          }
+
+          .spk-status-watermark {
+            position: fixed;
+            -webkit-print-color-adjust: exact;
+            print-color-adjust: exact;
           }
         }
       `}</style>
