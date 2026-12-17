@@ -56,6 +56,7 @@ interface FurunoPreviewRow {
     quantity: string;
     unit: string;
     number: string;
+    poNoDeliveryOrder: string;
     date: string;
     customerNo: string;
     customer: string;
@@ -153,6 +154,7 @@ const REQUIRED_HEADERS = [
     'Quantity',
     'Unit',
     'Number',
+    'PO No Delivery Order',
     'Date',
     'Customer',
     'Serial/Production Number',
@@ -198,6 +200,7 @@ const PREVIEW_HEADERS = [
     'Qty',
     'Unit',
     'DO Number',
+    'PO No Delivery Order',
     'Date',
     'Customer No',
     'Customer',
@@ -664,6 +667,7 @@ const normalizeFurunoWorkbookForUpload = async (
         'Quantity',
         'Unit',
         'Number',
+        'PO No Delivery Order',
         'Date',
         ...(customerNoResult
             ? [customerNoResult]
@@ -722,6 +726,12 @@ const normalizeFurunoWorkbookForUpload = async (
                 row,
                 headerMap,
                 'Number'
+            ),
+
+            getRawCellByHeader(
+                row,
+                headerMap,
+                'PO No Delivery Order'
             ),
 
             getRawCellByHeader(
@@ -1373,6 +1383,13 @@ const FurunoExcelUpload: React.FC =
                                 'Number'
                             );
 
+                        const poNoDeliveryOrder =
+                            getCellByHeader(
+                                row,
+                                headerMap,
+                                'PO No Delivery Order'
+                            );
+
                         const date =
                             getCellByHeader(
                                 row,
@@ -1432,6 +1449,7 @@ const FurunoExcelUpload: React.FC =
                             quantity,
                             unit,
                             number,
+                            poNoDeliveryOrder,
                             date,
                             customerNo,
                             customer,
@@ -2404,6 +2422,13 @@ const FurunoExcelUpload: React.FC =
                                                             <td className="px-3 py-2 text-sm font-mono font-semibold text-purple-700 whitespace-nowrap">
                                                                 {row.number ||
                                                                     '—'}
+                                                            </td>
+
+                                                            {/* PO No Delivery Order */}
+
+                                                            <td className="px-3 py-2 text-sm font-mono text-slate-700 whitespace-nowrap">
+                                                                {row.poNoDeliveryOrder ||
+                                                                    'â€”'}
                                                             </td>
 
                                                             {/* Date */}

@@ -4,6 +4,7 @@ export interface HeaderFormProps {
   outbound_date: string;
   customer_code: string;
   shipment_id: string;
+  po_no_delivery_order?: string;
   whs_code: string;
   owner_code: string;
   status?: string;

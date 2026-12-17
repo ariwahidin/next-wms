@@ -57,6 +57,7 @@ export default function ManualForm({
     outbound_date: new Date().toISOString().split("T")[0],
     customer_code: "",
     shipment_id: "",
+    po_no_delivery_order: "",
     whs_code: "CKY",
     owner_code: "YUWELL",
     mode: "create",
@@ -407,6 +408,31 @@ export default function ManualForm({
                 setFormData({
                   ...formData,
                   shipment_id: e.target.value,
+                })
+              }
+            />
+          </div>
+
+          <div className="flex items-center gap-2">
+            <Label
+              htmlFor="PONoDeliveryOrder"
+              className="w-24 text-left shrink-0"
+              style={{ fontSize: "12px" }}
+            >
+              PO No
+            </Label>
+            <span className="shrink-0">:</span>
+            <Input
+              id="PONoDeliveryOrder"
+              style={{ fontSize: "12px" }}
+              className="flex-1"
+              value={formData.po_no_delivery_order ?? ""}
+              autoComplete="off"
+              disabled={formData.status === "complete"}
+              onChange={(e) =>
+                setFormData({
+                  ...formData,
+                  po_no_delivery_order: e.target.value,
                 })
               }
             />
