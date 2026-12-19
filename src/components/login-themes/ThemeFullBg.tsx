@@ -206,14 +206,14 @@ export default function ThemeFullBg({
 
                   {/* Forgot password */}
                   <div className="text-right pt-0.5">
-                    <button
-                      type="button"
+                    <a
+                      href={isPreview ? undefined : "/auth/forgot-password"}
                       className="text-xs underline underline-offset-2 transition-opacity hover:opacity-80"
                       style={{ color: config.accent_color ?? '#60a5fa' }}
                       tabIndex={isPreview ? -1 : 0}
                     >
                       Forgot password?
-                    </button>
+                    </a>
                   </div>
                 </div>
 

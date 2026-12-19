@@ -60,11 +60,19 @@ import {
   REGISTER,
 } from 'redux-persist';
 import createNoSSRStorage from '@/utils/createNoSSRStorage'; // ini yang penting
+import { createTransform } from 'redux-persist';
+
+const stripAccessToken = createTransform(
+  (state: any) => ({ ...state, token: '' }),
+  (state: any) => ({ ...state, token: '' }),
+  { whitelist: ['user'] },
+);
 
 const persistConfig = {
   key: 'root',
   storage: createNoSSRStorage(),
   whitelist: ['user'],
+  transforms: [stripAccessToken],
 };
 
 const rootReducer = combineReducers({

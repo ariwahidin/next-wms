@@ -185,14 +185,14 @@ export default function ThemeNebula({
 
               {/* Forgot password */}
               <div className="text-right">
-                <button
-                  type="button"
+                <a
+                  href={isPreview ? undefined : "/auth/forgot-password"}
                   tabIndex={isPreview ? -1 : 0}
                   className="text-xs font-semibold transition-opacity hover:opacity-75"
                   style={{ color: config.accent_color ?? '#f43f5e' }}
                 >
                   Forgot password?
-                </button>
+                </a>
               </div>
 
               {/* Login button */}

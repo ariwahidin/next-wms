@@ -60,7 +60,7 @@ export function NavUser({
     setShowLogoutDialog(false);
 
     api
-      .get("/auth/logout", { withCredentials: true })
+      .post("/auth/logout", {}, { withCredentials: true })
       .then((res) => {
         if (res.data.success === true) {
           console.log("Logout successful");
@@ -68,7 +68,6 @@ export function NavUser({
       })
       .catch((err) => console.log(err))
       .finally(() => {
-        document.cookie = `${process.env.NEXT_PUBLIC_AUTH_COOKIE_NAME}=; expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/;`;
         dispatch(logout());
         persistor.purge().then(() => {
           router.push("/auth/login");

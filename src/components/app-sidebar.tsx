@@ -364,14 +364,6 @@ const data = {
     //       title: "Picking",
     //       url: "/example/picking",
     //     },
-    //     {
-    //       title: "New BU",
-    //       url: "/example/create-bu",
-    //     },
-    //     {
-    //       title: "DB Migrate",
-    //       url: "/example/db-migrate",
-    //     },
     //   ],
     // },
   ],

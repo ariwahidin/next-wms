@@ -99,12 +99,6 @@ export default function ReportMailerPage() {
         </div>
         <div className="flex gap-2">
           <button
-            onClick={() => router.push('/wms/utilities/report-mailer/email-config')}
-            className="border border-gray-300 hover:bg-gray-50 text-gray-700 text-sm px-4 py-2 rounded-lg"
-          >
-            ⚙ Email Config
-          </button>
-          <button
             onClick={() => router.push('/wms/utilities/report-mailer/create')}
             className="bg-blue-600 hover:bg-blue-700 text-white text-sm px-4 py-2 rounded-lg"
           >

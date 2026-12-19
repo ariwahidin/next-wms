@@ -10,7 +10,7 @@ const useAuth = () => {
   useEffect(() => {
     const checkAuth = async () => {
       try {
-        const res = await api.get("/isLoggedIn", { withCredentials: true });
+        const res = await api.get("/auth/is-logged-in", { withCredentials: true });
         if (res.data.success === false) {
           router.push("/auth/login");
         } else {

@@ -207,14 +207,14 @@ export default function ThemeCard({
 
               {/* Forgot password */}
               <div className="text-right -mt-1">
-                <button
-                  type="button"
+                <a
+                  href={isPreview ? undefined : "/auth/forgot-password"}
                   tabIndex={isPreview ? -1 : 0}
                   className="text-xs font-semibold transition-opacity hover:opacity-75"
                   style={{ color: config.accent_color ?? config.primary_color ?? '#166534' }}
                 >
                   Forgot password?
-                </button>
+                </a>
               </div>
 
               {/* Sign In button */}

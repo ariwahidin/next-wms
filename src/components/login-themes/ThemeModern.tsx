@@ -416,6 +416,10 @@ export default function ThemeModern({
 
                 </div>
 
+                <div className="text-right -mt-1">
+                  <a href={isPreview ? undefined : "/auth/forgot-password"} tabIndex={isPreview ? -1 : 0} className="text-xs font-medium text-[#0A6ED1] hover:underline">Forgot password?</a>
+                </div>
+
                 {/* SIGN IN */}
                 <button
                   type="submit"

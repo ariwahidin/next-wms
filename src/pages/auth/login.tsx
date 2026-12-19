@@ -2,8 +2,6 @@
 /* eslint-disable react-hooks/exhaustive-deps */
 import { useState, useEffect } from 'react';
 import { useAppDispatch } from '@/hooks/useAppDispatch';
-import { useSelector } from 'react-redux';
-import { RootState } from '@/store';
 import { setUser } from '@/store/userSlice';
 import eventBus from '@/utils/eventBus';
 import api from '@/lib/api';
@@ -16,7 +14,6 @@ export default function LoginPage() {
   const [password, setPassword] = useState('');
   const [config, setConfig] = useState<LoginConfig>(DEFAULT_CONFIG);
   const dispatch = useAppDispatch();
-  const dataUser = useSelector((state: RootState) => state.user);
 
   // ── Fetch company config (public endpoint, no auth) ───────────────────────
   useEffect(() => {
@@ -32,38 +29,25 @@ export default function LoginPage() {
 
   // ── Check existing session ────────────────────────────────────────────────
   useEffect(() => {
-    // const token = document.cookie
-    //   .split('; ')
-    //   .find((row) => row.startsWith('wms-auth-token='))
-    //   ?.split('=')[1];
-
-    // cek existing session
-    const token = document.cookie
-      .split('; ')
-      .find((row) => row.startsWith(`${process.env.NEXT_PUBLIC_AUTH_COOKIE_NAME}=`))
-      ?.split('=')[1];
-
-    if (!token || token === 'undefined') return;
-
     api
-      .get('/auth/is-logged-in', { withCredentials: true })
+      .post('/auth/refresh', {}, { withCredentials: true })
       .then((res) => {
         if (res.data.success) {
+          dispatch(setUser({
+            name: res.data.user.name, email: res.data.user.email,
+            base_url: res.data.user.base_url, token: res.data.x_token,
+            menus: res.data.menus, unit: res.data.user.unit,
+            roles: res.data.user.roles, permissions: res.data.permissions,
+          }));
           eventBus.emit('loading', false);
-          if (dataUser.base_url === '/dashboard') {
+          if (res.data.user.base_url === '/dashboard') {
             router.push('/wms/dashboard');
           } else {
             router.push('/mobile/home');
           }
-        } else {
-          // Clear stale cookies
-          document.cookie.split(';').forEach((cookie) => {
-            const name = cookie.split('=')[0].trim();
-            document.cookie = `${name}=; expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/;`;
-          });
         }
       })
-      .catch(console.error);
+      .catch(() => undefined);
   }, []);
 
   // ── Submit login (logic tidak berubah) ───────────────────────────────────
@@ -72,7 +56,7 @@ export default function LoginPage() {
     eventBus.emit('loading', true);
 
     api
-      .post('/auth/login', { email: username, password }, { withCredentials: true })
+      .post('/auth/login', { email: username.trim(), password }, { withCredentials: true })
       .then((res) => {
         eventBus.emit('loading', false);
         if (res.data.success === true) {
@@ -88,9 +72,6 @@ export default function LoginPage() {
               permissions: res.data.permissions,
             })
           );
-          // document.cookie = `wms-auth-token=${res.data.x_token}; path=/; max-age=${60 * 60 * 24 * 7}; SameSite=Lax`;
-          // pas set cookie setelah login
-          document.cookie = `${process.env.NEXT_PUBLIC_AUTH_COOKIE_NAME}=${res.data.x_token}; path=/; max-age=${60 * 60 * 24 * 7}; SameSite=Lax`;
           if (res.data.user.base_url === '/dashboard') {
             router.push('/wms/dashboard');
           } else {
