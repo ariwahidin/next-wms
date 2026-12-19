@@ -60,6 +60,10 @@ export default function ProductForm({
   const [weight, setWeight] = useState<number | "">("");
   const [qtyPerCarton, setQtyPerCarton] = useState<number | "">("");
   const [user_def1, setUser_def1] = useState("");
+  const [user_def2, setUser_def2] = useState("");
+  const [user_def3, setUser_def3] = useState("");
+  const [subCategory, setSubCategory] = useState("");
+  const [subCategoryOptions, setSubCategoryOptions] = useState<Option[]>([]);
 
   // Additional product fields
   const [itemCode2, setItemCode2] = useState("");
@@ -86,6 +90,14 @@ export default function ProductForm({
   // Category
   const [categoryOptions, setCategoryOptions] = useState<Option[]>([]);
   const [selectedCategory, setSelectedCategory] = useState<Option | null>(null);
+
+  useEffect(() => {
+    setSubCategoryOptions([]);
+    if (!selectedCategory?.value) return;
+    api.get("/sub-categories", { params: { category_code: selectedCategory.value }, withCredentials: true })
+      .then((res) => setSubCategoryOptions((res.data?.data || []).map((item: any) => ({ value: item.name, label: item.name }))))
+      .catch(() => setSubCategoryOptions([]));
+  }, [selectedCategory?.value]);
 
   // Owner
   const [ownerOptions, setOwnerOptions] = useState<Option[]>([]);
@@ -178,6 +190,9 @@ export default function ProductForm({
     setGroupCode(editData.group || "");
     setCategoryCode(editData.category || "");
     setUser_def1(editData.user_def1 || "");
+    setUser_def2(editData.user_def2 || "");
+    setUser_def3(editData.user_def3 || "");
+    setSubCategory(editData.sub_category || "");
 
     setItemCode2(editData.item_code2 || "");
     setItemCode3(editData.item_code3 || "");
@@ -207,7 +222,7 @@ export default function ProductForm({
       const found = categoryOptions.find((o) => o.value === editData.category);
       if (found) setSelectedCategory(found);
     }
-  }, [open, editData, uomOptions, yesNo]);
+  }, [open, editData, uomOptions, categoryOptions, yesNo]);
 
   // Auto-calculate CBM from dimensions
   useEffect(() => {
@@ -245,6 +260,7 @@ export default function ProductForm({
     setSelectedAdaptor(yesNo[1]);
     setSelectedManualBook(yesNo[1]);
     setUser_def1("");
+    setUser_def2(""); setUser_def3(""); setSubCategory("");
     setItemCode2("");
     setItemCode3("");
     setPcsPerBox("");
@@ -305,6 +321,7 @@ export default function ProductForm({
         color: color.toUpperCase(),
         // category: categoryCode.toUpperCase(),
         category: selectedCategory.value,
+        sub_category: subCategory,
         group: groupCode.toUpperCase(),
         serial: selectedSerial.value,
         waranty: selectedWaranty.value,
@@ -314,6 +331,8 @@ export default function ProductForm({
         owner_code: selectedOwner.value,
         qty_per_carton: qtyPerCarton === "" ? 0 : Number(qtyPerCarton),
         user_def1: user_def1,
+        user_def2,
+        user_def3,
         item_code2: itemCode2.toUpperCase(),
         item_code3: itemCode3.toUpperCase(),
         pcs_per_box: pcsPerBox === "" ? 0 : Number(pcsPerBox),
@@ -514,8 +533,17 @@ export default function ProductForm({
                   placeholder="Select category"
                   options={categoryOptions}
                   value={selectedCategory}
-                  onChange={(opt: any) => setSelectedCategory(opt)}
+                  onChange={(opt: any) => { setSelectedCategory(opt); setSubCategory(""); }}
                 />
+              </div>
+
+              <div className="flex flex-col gap-2">
+                <Label>Sub Category</Label>
+                <Select inputId="sub-category" classNamePrefix="rs" styles={selectStyles}
+                  placeholder={selectedCategory ? "Select sub category" : "Select category first"}
+                  isDisabled={!selectedCategory} options={subCategoryOptions}
+                  value={subCategoryOptions.find((o) => o.value === subCategory) ?? null}
+                  onChange={(opt: any) => setSubCategory(opt?.value ?? "")} />
               </div>
 
 
@@ -735,6 +763,16 @@ export default function ProductForm({
                   onChange={(e) => setUser_def1(e.target.value)}
                   placeholder="Entry User Def 1"
                 />
+              </div>
+
+              <div className="flex flex-col gap-2">
+                <Label htmlFor="user_def2">User Def 2</Label>
+                <Input id="user_def2" value={user_def2} onChange={(e) => setUser_def2(e.target.value)} placeholder="Entry User Def 2" />
+              </div>
+
+              <div className="flex flex-col gap-2">
+                <Label htmlFor="user_def3">User Def 3</Label>
+                <Input id="user_def3" value={user_def3} onChange={(e) => setUser_def3(e.target.value)} placeholder="Entry User Def 3" />
               </div>
 
               <div className="hidden md:block" />

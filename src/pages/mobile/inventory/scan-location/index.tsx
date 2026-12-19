@@ -316,9 +316,11 @@ const VirtualItemList = ({ items }: VirtualItemListProps) => {
 
 export default function LocationQueryPage() {
     const [search, setSearch] = useState("");
+    const [itemEan, setItemEan] = useState("");
     const [loading, setLoading] = useState(false);
     const [results, setResults] = useState<InventoryItem[]>([]);
     const [queriedLocation, setQueriedLocation] = useState("");
+    const [queriedEan, setQueriedEan] = useState("");
 
     // ── Filter panel ──────────────────────────────────────────────────────────
     const [showFilterPanel, setShowFilterPanel] = useState(false);
@@ -354,7 +356,7 @@ export default function LocationQueryPage() {
         try {
             const response = await api.post(
                 "/mobile/inventory/location/barcode",
-                { location: search.trim() },
+                { location: search.trim(), barcode: itemEan.trim() },
                 { withCredentials: true }
             );
             const data = await response.data;
@@ -381,6 +383,7 @@ export default function LocationQueryPage() {
                     item_name: item.item_name,
                 }));
                 setQueriedLocation(search.trim());
+                setQueriedEan(itemEan.trim());
                 setResults(mapped);
             }
         } catch (error) {
@@ -483,6 +486,24 @@ export default function LocationQueryPage() {
                                     </button>
                                 )}
                             </div>
+                            <div className="relative">
+                                <Input
+                                    placeholder="Optional: scan item EAN to filter..."
+                                    value={itemEan}
+                                    onChange={(e) => setItemEan(e.target.value)}
+                                    className="pr-9"
+                                    autoComplete="off"
+                                />
+                                {itemEan && (
+                                    <button
+                                        type="button"
+                                        className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600"
+                                        onClick={() => setItemEan("")}
+                                    >
+                                        <XCircle size={16} />
+                                    </button>
+                                )}
+                            </div>
                             <Button type="submit" className="w-full" disabled={loading || !search.trim()}>
                                 {loading
                                     ? <><Loader2 className="animate-spin w-4 h-4 mr-2" />Searching...</>
@@ -509,6 +530,9 @@ export default function LocationQueryPage() {
                             <MapPin size={14} className="text-blue-500 shrink-0" />
                             <span>Location</span>
                             <span className="font-bold text-gray-800">{queriedLocation}</span>
+                            {queriedEan && (
+                                <span className="ml-2 truncate">· EAN <span className="font-mono font-semibold text-gray-800">{queriedEan}</span></span>
+                            )}
                         </div>
 
                         {/* ── Stat Cards ── */}

@@ -79,6 +79,10 @@ const data = {
           title: "Items",
           url: "/wms/master/product",
         },
+        {
+          title: "Sub Category",
+          url: "/wms/master/sub-category",
+        },
         // {
         //   title: "Item & Handling",
         //   url: "/wms/master/item-handling",

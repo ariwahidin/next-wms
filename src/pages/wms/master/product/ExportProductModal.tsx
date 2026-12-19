@@ -42,12 +42,15 @@ interface Product {
   cbm: number;
   group: string;
   category: string;
+  sub_category: string;
   has_waranty: string;
   has_serial: string;
   manual_book: string;
   has_adaptor: string;
   remarks: string;
   user_def1: string;
+  user_def2: string;
+  user_def3: string;
   qty_per_carton: number;
   item_code2: string;
   item_code3: string;
@@ -175,6 +178,10 @@ export default function ExportProductModal({
           EAN_CASE: p.ean_case ?? "",
           EAN_SET: p.ean_set ?? "",
           EAN_PACK: p.ean_pack ?? "",
+          SUB_CATEGORY: p.sub_category ?? "",
+          USER_DEF1: p.user_def1 ?? "",
+          USER_DEF2: p.user_def2 ?? "",
+          USER_DEF3: p.user_def3 ?? "",
         }));
 
         const ws = utils.json_to_sheet(exportData);

@@ -34,6 +34,10 @@ type Product = {
     item_code: string;
     item_name: string;
     barcode: string;
+    uom?: string;
+    scan_uom?: string;
+    base_uom?: string;
+    conversion_rate?: number;
 };
 
 type StockTakeBarcode = {
@@ -495,7 +499,7 @@ export default function StockOpnamePage() {
                     stock_take_code: params.sto,
                     division_code: divisionCode,
                     location: location.trim(),
-                    barcode: scanMode === "sku" ? "" : barcode.trim(),
+                    barcode: scanMode === "sku" ? "" : scanMode === "qr" ? (parsedQR?.ean || "") : barcode.trim(),
                     sku: scanMode === "sku" ? skuInput.trim() : scanMode === "qr" ? parsedQR?.sku || "" : "",
                     lot_number: lotNo,
                     carton_number: cartonNumber,
@@ -865,6 +869,7 @@ export default function StockOpnamePage() {
                                             </div>
                                             <div><span className="text-gray-500">Item Name:</span> {lookupProduct.item_name}</div>
                                             <div><span className="text-gray-500">SKU:</span> {lookupProduct.item_code}</div>
+                                            <div><span className="text-gray-500">Count UOM:</span> 1 {lookupProduct.scan_uom || lookupProduct.uom || "unit"} = {lookupProduct.conversion_rate ?? 1} {lookupProduct.base_uom || lookupProduct.uom || "unit"}</div>
                                         </div>
                                     )}
 
@@ -1218,7 +1223,7 @@ export default function StockOpnamePage() {
                                                                 SKU: {item.item?.item_code || "-"} · {item.barcode}
                                                             </p>
                                                             <p className="text-sm text-gray-500">
-                                                                {item.location} | Qty: {item.counted_qty}
+                                                                {item.location} | Qty: {item.counted_qty} {item.item?.uom || "unit"}
                                                             </p>
                                                             <p className="text-xs text-gray-400">
                                                                 Div: {item.division_code}
@@ -1304,7 +1309,7 @@ export default function StockOpnamePage() {
                                                                         {item.item?.item_name || item.barcode}
                                                                         {item.item?.item_code && ` (${item.item.item_code})`}
                                                                         {item.carton_number && ` · Carton: ${item.carton_number}`}
-                                                                        {" · "}Qty: {item.counted_qty}
+                                                                        {" · "}Qty: {item.counted_qty} {item.item?.uom || "unit"}
                                                                     </span>
                                                                     <button
                                                                         type="button"
@@ -1392,7 +1397,7 @@ export default function StockOpnamePage() {
                                                                     <span className="truncate">
                                                                         {item.item?.item_name || item.barcode}
                                                                         {item.item?.item_code && ` (${item.item.item_code})`} · {item.location}
-                                                                        {" · "}Qty: {item.counted_qty}
+                                                                        {" · "}Qty: {item.counted_qty} {item.item?.uom || "unit"}
                                                                     </span>
                                                                     <button
                                                                         type="button"
