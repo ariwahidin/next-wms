@@ -20,6 +20,7 @@ api.interceptors.response.use((res) => res, async (error: AxiosError<any>) => {
   const original = error.config as (InternalAxiosRequestConfig & { _authRetried?: boolean }) | undefined;
   const url = original?.url ?? "";
   const isAuthEndpoint = /\/auth\/(login|refresh|logout|login\/confirm|login\/sessions)/.test(url);
+  const isLoginEndpoint = /\/auth\/login(?:\/|$)/.test(url);
   const isPasswordRecoveryEndpoint = /\/auth\/password\/(forgot|reset)(?:\/|$)/.test(url);
 
   if (error.response?.status === 401 && original && !original._authRetried && !isAuthEndpoint && !isPasswordRecoveryEndpoint && typeof window !== "undefined") {
@@ -59,9 +60,9 @@ api.interceptors.response.use((res) => res, async (error: AxiosError<any>) => {
     });
   }
 
-  if (error.response?.status === 409) {
-    const conflictId = error.response.data?.cid ?? error.response.data?.conflict_id;
-    router.push(`/auth/conflict?cid=${conflictId ?? ""}`);
+  const conflictId = error.response?.data?.cid ?? error.response?.data?.conflict_id;
+  if (error.response?.status === 409 && isLoginEndpoint && conflictId) {
+    router.push(`/auth/conflict?cid=${conflictId}`);
     return Promise.resolve({ success: false, data: {}, error: true, message: error.response.data?.message || "Session conflict" });
   }
   if (!error.response?.data?.tms_errors) {

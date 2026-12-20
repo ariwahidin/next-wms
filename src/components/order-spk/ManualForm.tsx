@@ -2,7 +2,7 @@
 /* eslint-disable @typescript-eslint/no-unused-vars */
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import ItemFormTable from "./ItemFormTable";
@@ -25,6 +25,7 @@ import { usePermission } from "@/hooks/usePermission";
 import { cn } from "@/lib/utils";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@radix-ui/react-tabs";
 import SPKSuratJalanSection from "../shipping/SPKSuratJalanSection";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 
 export default function ManualForm() {
   const router = useRouter();
@@ -46,6 +47,10 @@ export default function ManualForm() {
   const [serviceModaOptions, setServiceModaOptions] = useState<ItemOptions[]>([]);
   const [serviceTypeOptions, setServiceTypeOptions] = useState<ItemOptions[]>([]);
   const [chargeUomOptions, setChargeUomOptions] = useState<ItemOptions[]>([]);
+  const [loadedDialogOpen, setLoadedDialogOpen] = useState(false);
+  const [markLoadedBusy, setMarkLoadedBusy] = useState(false);
+  const [markLoadedError, setMarkLoadedError] = useState("");
+  const markLoadedInFlight = useRef(false);
 
   // ── Order Type Options (diperluas) ──────────────────────────────────────────
   const ordertypeOptions: ItemOptions[] = [
@@ -104,6 +109,30 @@ export default function ManualForm() {
 
   const HandlePreviewPDF = (item: MuatanOrderSPK) => {
     window.open(`/wms/outbound/order-spk/spk-sheet/${formData.order_no}`, "_blank");
+  };
+
+  const handleMarkLoaded = async () => {
+    if (markLoadedInFlight.current) return;
+    markLoadedInFlight.current = true;
+    setMarkLoadedBusy(true);
+    setMarkLoadedError("");
+    try {
+      const response = await api.patch("/order/status", { order_nos: [formData.order_no], status: "loaded" }, { withCredentials: true });
+      if (!response.data?.success) {
+        const payload = response.data || response;
+        console.error("Failed to update SPK status to Loaded:", payload.tms_errors || payload.error || payload.message);
+        setMarkLoadedError("The SPK could not be marked as Loaded. Please review the SPK details and try again. If the issue continues, contact your system administrator.");
+        return;
+      }
+      setFormData((current) => ({ ...current, status: "loaded" }));
+      setLoadedDialogOpen(false);
+      eventBus.emit("showAlert", { title: "Success", description: "SPK marked as Loaded.", type: "success" });
+    } catch (error: any) {
+      setMarkLoadedError(error?.response?.data?.message || error?.message || "Failed to mark SPK as Loaded.");
+    } finally {
+      markLoadedInFlight.current = false;
+      setMarkLoadedBusy(false);
+    }
   };
 
   const handleSave = async () => {
@@ -309,6 +338,11 @@ export default function ManualForm() {
                 >
                   <PrinterIcon className="mr-2" />
                   Print Manifest
+                </Button>
+              )}
+              {formData.ID > 0 && !isLoaded && can("shipment", "create") && (
+                <Button type="button" variant="outline" className="h-8 bg-emerald-600 text-white hover:bg-emerald-700" onClick={() => { setMarkLoadedError(""); setLoadedDialogOpen(true); }}>
+                  <TruckIcon className="mr-2 h-4 w-4" /> Mark as Loaded
                 </Button>
               )}
             </div>
@@ -622,6 +656,19 @@ export default function ManualForm() {
         )}
 
       </Tabs>
+      <Dialog open={loadedDialogOpen} onOpenChange={(open) => { if (!markLoadedBusy) setLoadedDialogOpen(open); }}>
+        <DialogContent className="bg-slate-100 sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Mark SPK as Loaded?</DialogTitle>
+            <DialogDescription className="text-slate-600">Confirm that loading is complete for <span className="font-semibold text-slate-800">{formData.order_no}</span>. The SPK will become read-only, and its delivery notes can then be released.</DialogDescription>
+          </DialogHeader>
+          {markLoadedError && <div role="alert" className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{markLoadedError}</div>}
+          <DialogFooter>
+            <Button type="button" variant="outline" disabled={markLoadedBusy} onClick={() => setLoadedDialogOpen(false)}>Cancel</Button>
+            <Button type="button" disabled={markLoadedBusy} className="bg-emerald-600 text-white hover:bg-emerald-700" onClick={() => void handleMarkLoaded()}>{markLoadedBusy ? "Updating..." : "Confirm Loaded"}</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

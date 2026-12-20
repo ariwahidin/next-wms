@@ -56,6 +56,7 @@ export interface MuatanOrderSPK {
   outbound_id: number;
   outbound_no: string;
   shipment_id?: string;
+  retry_of_order_no?: string;
   deliv_to?: string;
   deliv_to_name?: string;
   deliv_address?: string;

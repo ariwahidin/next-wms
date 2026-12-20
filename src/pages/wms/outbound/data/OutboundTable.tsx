@@ -67,6 +67,7 @@ import { usePermission } from "@/hooks/usePermission";
 import Select from "react-select";
 import { Textarea } from "@/components/ui/textarea";
 import StatusBadge from "@/components/ui/status-badge";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 
 ModuleRegistry.registerModules([AllCommunityModule]);
 
@@ -140,6 +141,28 @@ const buildUrl = (filters: FilterParams) => {
   if (filters.owner) params.set("owners", filters.owner); // ← tambahan
   return `/outbound/filter?${params.toString()}`;
 };
+
+const buildSummaryUrl = (filters: FilterParams) => {
+  const params = new URLSearchParams({ start_date: fmt(filters.startDate), end_date: fmt(filters.endDate) });
+  if (filters.orderTypes.length > 0) params.set("order_types", filters.orderTypes.join(","));
+  if (filters.owner) params.set("owners", filters.owner);
+  return `/outbound/status-summary?${params.toString()}`;
+};
+
+const OUTBOUND_PHASES = [
+  { key: "open", label: "Open", help: "The outbound order has been created and is awaiting warehouse processing.", tone: "border-blue-200 bg-blue-50 text-blue-800" },
+  { key: "picking", label: "Picking", help: "Items are being picked from their assigned storage locations.", tone: "border-amber-200 bg-amber-50 text-amber-800" },
+  { key: "packing", label: "Packing", help: "Picked items are being packed and prepared for shipment.", tone: "border-orange-200 bg-orange-50 text-orange-800" },
+  { key: "packed", label: "Packed", help: "Packing is complete; the outbound is awaiting warehouse confirmation.", tone: "border-violet-200 bg-violet-50 text-violet-800" },
+  { key: "complete", label: "Complete", help: "Warehouse processing is complete. Shipping documents may be in preparation.", tone: "border-slate-200 bg-slate-50 text-slate-800" },
+  { key: "in_transit", label: "In Transit", help: "The delivery has been released and is currently in transit to the destination.", tone: "border-sky-200 bg-sky-50 text-sky-800" },
+  { key: "delivery_failed", label: "Delivery Failed", help: "The delivery attempt was unsuccessful. Returned goods may require warehouse verification.", tone: "border-red-200 bg-red-50 text-red-800" },
+  { key: "return_hold", label: "Return Hold", help: "Returned goods have been received and are awaiting inspection before redelivery.", tone: "border-rose-200 bg-rose-50 text-rose-800" },
+  { key: "ready_to_retry", label: "Ready to Retry", help: "Returned goods have passed inspection and are available for a new shipping assignment.", tone: "border-teal-200 bg-teal-50 text-teal-800" },
+  { key: "partial", label: "Partial", help: "Some packages have been delivered, while others remain in progress or require follow-up.", tone: "border-yellow-200 bg-yellow-50 text-yellow-800" },
+  { key: "delivered", label: "Delivered", help: "All packages associated with the outbound order have been confirmed as delivered.", tone: "border-green-200 bg-green-50 text-green-800" },
+  { key: "cancelled", label: "Cancelled", help: "The outbound order was cancelled and will not proceed to delivery.", tone: "border-gray-200 bg-gray-50 text-gray-700" },
+] as const;
 
 const fetcher = (url: string) =>
   api.get(url, { withCredentials: true }).then((res) => {
@@ -632,6 +655,10 @@ const OutboundTable = () => {
   // SWR dengan URL yang berubah sesuai filter
   const swrKey = buildUrl(filters);
   const { data: rowData, error, mutate, isValidating } = useSWR(swrKey, fetcher);
+  const summaryKey = buildSummaryUrl(filters);
+  const { data: statusSummary, error: summaryError, isLoading: isSummaryLoading } = useSWR(summaryKey, (url: string) =>
+    api.get(url, { withCredentials: true }).then((res) => res.data?.data as Record<string, number>),
+  );
 
   // Dialog states
   const [isScannedItemDialog, setIsScannedItemDialog] = useState(false);
@@ -1287,6 +1314,22 @@ const OutboundTable = () => {
           )}
         </div>
       </div>
+
+      <TooltipProvider delayDuration={250}>
+        <div className="mb-3 grid grid-cols-3 gap-1.5 sm:grid-cols-4 lg:grid-cols-6 2xl:grid-cols-12">
+          {OUTBOUND_PHASES.map((phase) => (
+            <Tooltip key={phase.key}>
+              <TooltipTrigger asChild>
+                <div tabIndex={0} aria-label={`${phase.label}: ${statusSummary?.[phase.key] ?? 0}. ${phase.help}`} className={`flex h-10 cursor-help items-center justify-between gap-1 rounded-md border px-2 transition-shadow hover:shadow-sm ${phase.tone}`}>
+                  <div className="truncate text-[11px] font-medium opacity-80" title={phase.label}>{phase.label}</div>
+                  <div className="shrink-0 text-sm font-semibold leading-none">{isSummaryLoading ? "—" : summaryError ? "!" : (statusSummary?.[phase.key] ?? 0).toLocaleString()}</div>
+                </div>
+              </TooltipTrigger>
+              <TooltipContent side="top" className="max-w-xs text-center leading-relaxed">{phase.help}</TooltipContent>
+            </Tooltip>
+          ))}
+        </div>
+      </TooltipProvider>
 
       {/* ── Filter Bar ── */}
       <FilterBar

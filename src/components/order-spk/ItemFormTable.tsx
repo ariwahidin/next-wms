@@ -443,6 +443,7 @@ export default function ItemFormTable({
 
                   <td className="border p-2">
                     <span>{item.shipment_id}</span>
+                    {item.retry_of_order_no && <span className="block text-xs font-medium text-amber-700">Retry of {item.retry_of_order_no}</span>}
                   </td>
 
                   <td className="border p-2">

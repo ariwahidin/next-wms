@@ -34,6 +34,7 @@ type SJItem = {
 };
 
 type Props = {
+  autoPrint?: boolean;
   header: {
     sj_no: string;
     sj_date: string;
@@ -76,6 +77,7 @@ const getCtnTotal = (
 export default function SuratJalanPrint({
   header,
   items,
+  autoPrint = true,
 }: Props) {
   const safeItems = Array.isArray(items) ? items : [];
 
@@ -98,6 +100,7 @@ export default function SuratJalanPrint({
   const printStartedRef = useRef(false);
 
   useEffect(() => {
+    if (!autoPrint) return;
     if (!header?.sj_no || printStartedRef.current) return;
 
     printStartedRef.current = true;
@@ -135,7 +138,7 @@ export default function SuratJalanPrint({
     };
 
     executePrint();
-  }, [header?.sj_no]);
+  }, [autoPrint, header?.sj_no]);
 
   // ==========================================
   // GRAND TOTAL

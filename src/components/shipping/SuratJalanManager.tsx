@@ -64,11 +64,13 @@ type SJRow = {
   status: string;
   driver: string;
   truck_no: string;
+  shipment_ids?: string[];
 };
 
 type SPKHeader = {
   ID: number;
   order_no: string;
+  status?: string;
   driver: string;
   driver_phone: string;
   truck_type: string;
@@ -124,6 +126,15 @@ const getStatusClass = (status: string) => {
     case "DELIVERED":
       return "bg-green-100 text-green-700";
 
+    case "DELIVERY_FAILED":
+      return "bg-red-100 text-red-700";
+
+    case "RETURNED":
+      return "bg-amber-100 text-amber-800";
+
+    case "RETURNED_HOLD":
+      return "bg-orange-100 text-orange-800";
+
     case "CANCELLED":
     case "CANCELED":
       return "bg-red-100 text-red-700";
@@ -155,8 +166,11 @@ export default function SuratJalanManager({
   const [sjList, setSJList] = useState<SJRow[]>([]);
 
   const [selected, setSelected] = useState<Record<number, boolean>>({});
+  const [selectedSJ, setSelectedSJ] = useState<Record<string, boolean>>({});
+  const [bulkReleaseBusy, setBulkReleaseBusy] = useState(false);
 
   const [searchDO, setSearchDO] = useState("");
+  const [searchSJDO, setSearchSJDO] = useState("");
 
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -174,6 +188,17 @@ export default function SuratJalanManager({
   const showNotice = (message: string, tone: "success" | "error" | "info" = "info", title = "Surat Jalan") => {
     setNotice({ title, message, tone });
   };
+
+  const filteredSJList = useMemo(() => {
+    const keyword = searchSJDO.trim().toLowerCase();
+    if (!keyword) return sjList;
+    return sjList.filter((item) =>
+      item.sj_no.toLowerCase().includes(keyword) ||
+      (item.shipment_ids || []).some((shipmentID) => shipmentID.toLowerCase().includes(keyword))
+    );
+  }, [sjList, searchSJDO]);
+  const visibleDraftSJNos = filteredSJList.filter((item) => item.status?.toUpperCase() === "DRAFT").map((item) => item.sj_no);
+  const selectedDraftSJNos = filteredSJList.filter((item) => item.status?.toUpperCase() === "DRAFT" && selectedSJ[item.sj_no]).map((item) => item.sj_no);
 
   // ---------------------------------------------------
   // LOAD DATA
@@ -217,6 +242,7 @@ export default function SuratJalanManager({
       setSpkHeader({
         ID: spkData.ID ?? 0,
         order_no: spkData.order_no ?? "",
+        status: spkData.status ?? "",
         driver: spkData.driver ?? "",
         driver_phone: spkData.driver_phone ?? "",
         truck_type: spkData.truck_type ?? "",
@@ -273,6 +299,55 @@ export default function SuratJalanManager({
       setLoading(false);
     }
   }, [orderNo]);
+
+  const changeSJStatus = async (item: SJRow, action: "release") => {
+    if (String(spkHeader?.status || "").toLowerCase() !== "loaded") {
+      showNotice("Mark the Work Order as Loaded before releasing its delivery notes.", "error", "Release unavailable");
+      return;
+    }
+    try {
+      const response = await api.patch(`/order/sj/${encodeURIComponent(item.sj_no)}/${action}`, {}, { withCredentials: true });
+      // The shared API interceptor resolves HTTP errors as { success: false }.
+      // Do not show a success notice or reload unless the backend confirms it.
+      if (response.data?.success !== true) return;
+      showNotice("Delivery note released.", "success");
+      await load();
+    } catch (error: any) {
+      showNotice(error?.response?.data?.message || `Failed to ${action} delivery note.`, "error", "Action failed");
+    }
+  };
+
+  const releaseSelectedSJs = async () => {
+    if (String(spkHeader?.status || "").toLowerCase() !== "loaded") {
+      showNotice("Mark the Work Order as Loaded before releasing its delivery notes.", "error", "Release unavailable");
+      return;
+    }
+    setBulkReleaseBusy(true);
+    setNotice(null);
+    let releasedCount = 0;
+    const failures: string[] = [];
+    try {
+      for (const sjNo of selectedDraftSJNos) {
+        try {
+          const response = await api.patch(`/order/sj/${encodeURIComponent(sjNo)}/release`, {}, { withCredentials: true });
+          const payload = response.data ?? response;
+          if (payload?.success === true) releasedCount += 1;
+          else failures.push(`${sjNo}: ${payload?.message || "Could not release this delivery note."}`);
+        } catch (error: any) {
+          failures.push(`${sjNo}: ${error?.response?.data?.message || "Could not release this delivery note."}`);
+        }
+      }
+      setSelectedSJ({});
+      await load();
+      if (failures.length) {
+        console.error("Bulk delivery note release was incomplete", { releasedCount, failures });
+      } else {
+        showNotice(`${releasedCount} delivery note(s) released successfully.`, "success");
+      }
+    } finally {
+      setBulkReleaseBusy(false);
+    }
+  };
 
   useEffect(() => {
     void load();
@@ -913,42 +988,46 @@ export default function SuratJalanManager({
             </p>
           </div>
 
-          <span className="rounded-lg bg-gray-100 px-3 py-1.5 text-xs font-medium text-gray-600">
-            {sjList.length} Delivery Notes
-          </span>
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="rounded-lg bg-gray-100 px-3 py-1.5 text-xs font-medium text-gray-600">{sjList.length} Delivery Notes</span>
+            <button type="button" disabled={selectedDraftSJNos.length === 0 || bulkReleaseBusy} onClick={() => setConfirmDialog({ title: "Bulk Release Delivery Notes", message: `Release ${selectedDraftSJNos.length} selected draft delivery note(s)? The Work Order must be Loaded.`, onConfirm: () => { setConfirmDialog(null); void releaseSelectedSJs(); } })} className="rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-50">
+              {bulkReleaseBusy ? "Releasing..." : `Release Selected${selectedDraftSJNos.length ? ` (${selectedDraftSJNos.length})` : ""}`}
+            </button>
+          </div>
         </div>
 
+        <label className="relative block max-w-sm">
+          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
+          <input value={searchSJDO} onChange={(event) => setSearchSJDO(event.target.value)} placeholder="Search Delivery Note or Shipment ID..." className="w-full rounded-lg border py-2 pl-9 pr-3 text-sm outline-none focus:border-blue-500" aria-label="Search delivery notes by delivery note or shipment ID" />
+        </label>
+
         <div className="overflow-x-auto rounded-lg border">
-          <table className="w-full min-w-[700px] text-xs">
+          <table className="w-full min-w-[900px] text-xs">
             <thead className="bg-gray-100">
               <tr>
-                {[
-                  "Delivery Note Number",
-                  "Date",
-                  "Driver",
-                  "Truck",
-                  "Status",
-                  "Action",
-                ].map((column) => (
-                  <th
-                    key={column}
-                    className="border-b p-3 text-left font-semibold text-gray-600"
-                  >
-                    {column}
-                  </th>
-                ))}
+                <th className="w-10 border-b p-3 text-center">
+                  <input type="checkbox" aria-label="Select all visible draft delivery notes" checked={visibleDraftSJNos.length > 0 && visibleDraftSJNos.every((sjNo) => selectedSJ[sjNo])} disabled={visibleDraftSJNos.length === 0} onChange={(event) => { const checked = event.target.checked; setSelectedSJ((current) => { const next = { ...current }; visibleDraftSJNos.forEach((sjNo) => { if (checked) next[sjNo] = true; else delete next[sjNo]; }); return next; }); }} />
+                </th>
+                {["Delivery Note Number", "Shipment ID", "Date", "Driver", "Truck", "Status", "Action"].map((column) => <th key={column} className="border-b p-3 text-left font-semibold text-gray-600">{column}</th>)}
               </tr>
             </thead>
 
             <tbody>
-              {sjList.length > 0 ? (
-                sjList.map((item) => (
+              {filteredSJList.length > 0 ? (
+                filteredSJList.map((item) => (
                   <tr
                     key={item.sj_no}
                     className="transition hover:bg-gray-50"
                   >
+                    <td className="border-b p-3 text-center">
+                      {item.status?.toUpperCase() === "DRAFT" && <input type="checkbox" aria-label={`Select ${item.sj_no} for bulk release`} checked={Boolean(selectedSJ[item.sj_no])} onChange={(event) => setSelectedSJ((current) => ({ ...current, [item.sj_no]: event.target.checked }))} />}
+                    </td>
                     <td className="border-b p-3 font-medium">
                       {item.sj_no}
+                    </td>
+
+                    <td className="border-b p-3 font-medium text-slate-700">
+                      {item.shipment_ids?.length ? item.shipment_ids.join(", ") : "-"}
                     </td>
 
                     <td className="border-b p-3">
@@ -978,9 +1057,14 @@ export default function SuratJalanManager({
                     <td className="border-b p-3">
                       <div className="flex flex-wrap items-center gap-2">
                       {item.status?.toUpperCase() === "DRAFT" && <>
+                        <button type="button" onClick={() => setConfirmDialog({ title: "Release Delivery Note", message: `Release ${item.sj_no}? Its Work Order must already be Loaded.`, onConfirm: () => { setConfirmDialog(null); void changeSJStatus(item, "release"); } })} className="inline-flex items-center gap-1 rounded-md border border-emerald-200 px-3 py-1.5 font-medium text-emerald-700 hover:bg-emerald-50"><Truck className="h-3.5 w-3.5" /> Release</button>
                         <button type="button" onClick={() => void openEdit(item.sj_no)} className="inline-flex items-center gap-1 rounded-md border border-amber-200 px-3 py-1.5 font-medium text-amber-700 hover:bg-amber-50"><Pencil className="h-3.5 w-3.5" /> Edit</button>
                         <button type="button" onClick={() => deleteSJ(item.sj_no)} className="inline-flex items-center gap-1 rounded-md border border-red-200 px-3 py-1.5 font-medium text-red-600 hover:bg-red-50"><Trash2 className="h-3.5 w-3.5" /> Delete</button>
                       </>}
+                      {item.status?.toUpperCase() === "RELEASED" && <>
+                        <button type="button" onClick={() => router.push(`/wms/outbound/shipping/delivery-exception/${encodeURIComponent(item.sj_no)}`)} className="inline-flex items-center gap-1 rounded-md border border-emerald-200 px-3 py-1.5 font-medium text-emerald-700 hover:bg-emerald-50">Delivered / Failed</button>
+                      </>}
+                      {["DELIVERY_FAILED", "RETURNED_HOLD", "RETURNED"].includes(String(item.status || "").toUpperCase()) && <button type="button" onClick={() => router.push(`/wms/outbound/shipping/delivery-exception/${encodeURIComponent(item.sj_no)}`)} className="inline-flex items-center gap-1.5 rounded-md border border-amber-200 px-3 py-1.5 font-medium text-amber-800 transition hover:bg-amber-50">Manage Return</button>}
                       <button
                         type="button"
                         onClick={() =>
@@ -1001,10 +1085,10 @@ export default function SuratJalanManager({
               ) : (
                 <tr>
                   <td
-                    colSpan={6}
+                    colSpan={8}
                     className="p-8 text-center text-gray-500"
                   >
-                    No Delivery Notes have been created for this Work Order yet.
+                    {searchSJDO ? "No matching delivery notes or shipment IDs found." : "No Delivery Notes have been created for this Work Order yet."}
                   </td>
                 </tr>
               )}
@@ -1120,7 +1204,7 @@ export default function SuratJalanManager({
 
       {(notice || confirmDialog) && (
         <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/40 p-4">
-          <div className="w-full max-w-md rounded-xl bg-white p-5 shadow-2xl">
+          <div className="w-full max-w-md rounded-xl bg-slate-100 p-5 shadow-2xl">
             <h3 className="font-semibold text-gray-900">{confirmDialog?.title || notice?.title}</h3>
             <p className="mt-2 whitespace-pre-line text-sm text-gray-600">{confirmDialog?.message || notice?.message}</p>
             <div className="mt-5 flex justify-end gap-2">
