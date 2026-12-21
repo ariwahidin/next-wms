@@ -28,9 +28,9 @@ export interface FilterValues {
 }
 
 const FilterOutbound = ({ onFilterChange }: FilterOutboundProps) => {
-  // Set default date range to last 7 days
+  // Set default date range to the previous month
   const [dateFrom, setDateFrom] = useState<Date | null>(
-    new Date(new Date().setDate(new Date().getDate() - 7))
+    new Date(new Date().setMonth(new Date().getMonth() - 1))
   );
   const [dateTo, setDateTo] = useState<Date | null>(new Date());
   const [status, setStatus] = useState<string>("all");
@@ -46,7 +46,7 @@ const FilterOutbound = ({ onFilterChange }: FilterOutboundProps) => {
   }, [dateFrom, dateTo, status, onFilterChange]);
 
   const handleReset = () => {
-    const defaultFrom = new Date(new Date().setDate(new Date().getDate() - 7));
+    const defaultFrom = new Date(new Date().setMonth(new Date().getMonth() - 1));
     const defaultTo = new Date();
     setDateFrom(defaultFrom);
     setDateTo(defaultTo);
@@ -55,7 +55,7 @@ const FilterOutbound = ({ onFilterChange }: FilterOutboundProps) => {
 
   const getActiveFilterCount = () => {
     let count = 0;
-    const defaultFrom = new Date(new Date().setDate(new Date().getDate() - 7));
+    const defaultFrom = new Date(new Date().setMonth(new Date().getMonth() - 1));
     const defaultTo = new Date();
     
     // Check if date range is not default

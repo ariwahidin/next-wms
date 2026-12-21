@@ -142,7 +142,7 @@ const HandlePrintWaranty = (outbound_no: string) => {
 const OutboundTable = () => {
   // Filter state
   const [filterValues, setFilterValues] = useState<FilterValues>({
-    dateFrom: new Date(new Date().setDate(new Date().getDate() - 7)),
+    dateFrom: new Date(new Date().setMonth(new Date().getMonth() - 1)),
     dateTo: new Date(),
     status: "all",
   });

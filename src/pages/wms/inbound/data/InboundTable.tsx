@@ -44,6 +44,7 @@ import {
   DropdownMenuSeparator,
 } from "@/components/ui/dropdown-menu";
 import { set } from "date-fns";
+import FilterInbound, { FilterValues } from "./FilterInbound";
 
 ModuleRegistry.registerModules([AllCommunityModule]);
 
@@ -71,7 +72,19 @@ const fetcher = (url: string) =>
 // };
 
 const InboundTable = () => {
-  const { data: rowData, error, mutate } = useSWR("/inbound", fetcher);
+  const [filterValues, setFilterValues] = useState<FilterValues>({
+    dateFrom: new Date(new Date().setMonth(new Date().getMonth() - 1)),
+    dateTo: new Date(),
+    status: "all",
+  });
+  const filterUrl = useCallback(() => {
+    const params = new URLSearchParams();
+    if (filterValues.dateFrom) params.set("date_from", filterValues.dateFrom.toISOString().split("T")[0]);
+    if (filterValues.dateTo) params.set("date_to", filterValues.dateTo.toISOString().split("T")[0]);
+    if (filterValues.status !== "all") params.set("status", filterValues.status);
+    return `/inbound?${params.toString()}`;
+  }, [filterValues]);
+  const { data: rowData, error, mutate } = useSWR(filterUrl, fetcher);
   const { showAlert, notify } = useAlert();
   const router = useRouter();
 
@@ -378,7 +391,7 @@ const InboundTable = () => {
     <div style={{ width: "100%", height: "510px" }}>
       <div className="flex items-center justify-between pb-4">
         <div className="justify-self-start">
-          <div className="flex items-center">
+          <div className="flex items-center gap-2">
             {" "}
             <Button
               onClick={() => {
@@ -388,10 +401,11 @@ const InboundTable = () => {
               <Plus className="mr-1 h-4 w-4" />
               Add
             </Button>
+            <FilterInbound onFilterChange={setFilterValues} />
           </div>
         </div>
 
-        <div className="flex items-center">
+        <div className="flex items-center gap-2">
           <div className={styles.inputWrapper}>
             <svg
               className={styles.searchIcon}
