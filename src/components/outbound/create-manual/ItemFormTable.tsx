@@ -575,54 +575,116 @@ export default function ItemFormTable({
         });
     };
 
-    // Handle apply dari modal
-    const handleModalApply = (selectedItems: Product[]) => {
-        console.log("Selected Items:", selectedItems);
-        // return;
-
-        if (modalMode === "create") {
-            const newItems = selectedItems.map((product) => ({
-                ID: Date.now() * 1000 + Math.floor(Math.random() * 1000),
-                item_id: product.ID,
-                outbound_id: headerForm.ID > 0 ? headerForm.ID : 0,
-                item_code: product.item_code,
-                quantity: 1,
-                location: "",
-                uom: product.uom,
-                barcode: product.barcode,
-                remarks: "",
-                mode: "create",
-                sn: product.has_serial,
-                vas_id: vasOptions.find((item) => item.label === "NO")?.value,
-                exp_date: "",
-                lot_number: "",
-                serial_number: "",
-                carton_number: "",
-                case_number: "",
-                division_code: headerForm.order_type === "B2C - Marketplace" ? "E-COMMERCE" : "REGULAR",
-            }));
-
-            setMuatan((prev) => [...prev, ...newItems]);
-        } else if (
-            modalMode === "edit" &&
-            editingItem &&
-            selectedItems.length > 0
-        ) {
-            const selectedProduct = selectedItems[0];
-            setMuatan((prev) =>
-                prev.map((m) =>
-                    m.ID === editingItem.ID
-                        ? {
-                            ...m,
-                            item_code: selectedProduct.item_code,
-                            uom: selectedProduct.uom,
-                            is_serial: selectedProduct.has_serial,
-                        }
-                        : m
-                )
-            );
+    // Handle apply dari modal. Deduplikasi dilakukan di parent agar Apply berulang tidak membuat baris duplikat.
+    const handleModalApply = (payload: {
+        source: "product" | "actual_inventory";
+        items: any[];
+    }) => {
+        if (modalMode === "edit" && editingItem) {
+            if (payload.source === "product" && payload.items.length > 0) {
+                const selectedProduct = payload.items[0] as Product;
+                setMuatan((prev) => prev.map((m) => m.ID === editingItem.ID ? {
+                    ...m,
+                    item_id: selectedProduct.ID,
+                    item_code: selectedProduct.item_code,
+                    uom: selectedProduct.uom,
+                    is_serial: selectedProduct.has_serial,
+                } : m));
+            }
+            setIsModalOpen(false);
+            return;
         }
 
+        if (payload.source === "product") {
+            const selectedProducts = payload.items as Product[];
+            setMuatan((prev) => {
+                const existingProductIds = new Set(
+                    prev.filter((item: any) => item.inventory_source !== "actual_inventory" && item.source !== "actual_inventory")
+                        .map((item: any) => Number(item.item_id))
+                );
+                const newItems = selectedProducts
+                    .filter((product) => {
+                        const id = Number(product.ID);
+                        if (existingProductIds.has(id)) return false;
+                        existingProductIds.add(id);
+                        return true;
+                    })
+                    .map((product) => ({
+                        ID: Date.now() * 1000 + Math.floor(Math.random() * 100000),
+                        item_id: product.ID,
+                        outbound_id: headerForm.ID > 0 ? headerForm.ID : 0,
+                        item_code: product.item_code,
+                        quantity: 1,
+                        location: "",
+                        uom: product.uom,
+                        barcode: product.barcode,
+                        remarks: "",
+                        mode: "create",
+                        sn: product.has_serial,
+                        vas_id: vasOptions.find((item) => item.label === "NO")?.value,
+                        exp_date: "",
+                        lot_number: "",
+                        serial_number: "",
+                        carton_number: "",
+                        case_number: "",
+                        division_code: headerForm.order_type === "B2C - Marketplace" ? "E-COMMERCE" : "REGULAR",
+                        source: "product" as const,
+                    }));
+                return newItems.length ? [...prev, ...newItems] : prev;
+            });
+        } else {
+            const inventoryItems = payload.items as any[];
+            // Keep the same grouping identity as the visible Actual Inventory columns.
+            const getInventoryKey = (item: any) => [
+                item.item_code, item.item_name, item.division_code, item.location,
+                item.lot_number, item.qa_status, item.uom,
+            ].map((value) => String(value ?? "").trim()).join("|");
+
+            setMuatan((prev) => {
+                const existingInventoryKeys = new Set(
+                    prev.filter((item: any) => item.inventory_source === "actual_inventory")
+                        .map((item: any) => getInventoryKey(item))
+                );
+                const newItems = inventoryItems
+                    .filter((inventory) => {
+                        const key = getInventoryKey(inventory);
+                        if (existingInventoryKeys.has(key)) return false;
+                        existingInventoryKeys.add(key);
+                        return true;
+                    })
+                    .map((inventory, index) => {
+                        const product = products.find((p) => p.item_code === inventory.item_code);
+                        return {
+                            ID: Date.now() * 1000 + index + Math.floor(Math.random() * 100000),
+                            item_id: Number(inventory.item_id) || product?.ID || 0,
+                            outbound_id: headerForm.ID > 0 ? headerForm.ID : 0,
+                            item_code: inventory.item_code,
+                            item_name: inventory.item_name || product?.item_name || "",
+                            quantity: Number(inventory.selected_qty),
+                            location: inventory.location || "",
+                            uom: inventory.uom || product?.uom || "",
+                            barcode: inventory.barcode || product?.barcode || "",
+                            remarks: "",
+                            mode: "create",
+                            sn: product?.has_serial ?? "N",
+                            vas_id: vasOptions.find((item) => item.label === "NO")?.value,
+                            exp_date: inventory.exp_date || "",
+                            lot_number: inventory.lot_number || "",
+                            serial_number: "",
+                            carton_number: "",
+                            case_number: "",
+                            division_code: inventory.division_code || "",
+                            qa_status: inventory.qa_status || "",
+                            rec_date: inventory.rec_date || "",
+                            prod_date: inventory.prod_date || "",
+                            // inventory_source: "actual_inventory",
+                            inventory_source: "actual_inventory" as const,
+                            inventory_id: null,
+                        };
+                    });
+                return newItems.length ? [...prev, ...newItems] : prev;
+            });
+        }
         setIsModalOpen(false);
     };
 
@@ -1125,6 +1187,7 @@ export default function ItemFormTable({
                 products={products}
                 onApply={handleModalApply}
                 selectedItems={muatan}
+                mode={modalMode}
             />
             <SerialNumberModal
                 isOpen={isSerialModalOpen}

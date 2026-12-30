@@ -55,6 +55,12 @@ export interface ItemFormProps {
   carton_number?: string;
   division_code?: string;
   serial_numbers?: string[];
+  source?: "product" | "actual_inventory";
+  inventory_source?: "actual_inventory";
+  inventory_id?: number | null;
+  qa_status?: string;
+  rec_date?: string;
+  prod_date?: string;
 }
 
 export interface ItemFormTableProps {
