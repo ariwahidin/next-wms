@@ -9,6 +9,7 @@ import Layout from '@/components/layout';
 import { printDocument } from '@/lib/print';
 
 interface PackingItem {
+  po_no_delivery_order: string;
   packing_no: string;
   packing_date: string;
   cust_address: string;
@@ -38,6 +39,7 @@ interface PackingItem {
 }
 
 interface GroupedCarton {
+  po_no_delivery_order: string;
   pack_ctn_no: string;
   packing_no: string;
   packing_date: string;
@@ -99,6 +101,7 @@ const CartonLabelPrinter: React.FC = () => {
     packingItems.forEach(item => {
       if (!grouped.has(item.pack_ctn_no)) {
         grouped.set(item.pack_ctn_no, {
+          po_no_delivery_order: item.po_no_delivery_order,
           pack_ctn_no: item.pack_ctn_no,
           packing_no: item.packing_no,
           packing_date: item.packing_date,
@@ -292,6 +295,22 @@ const CartonLabelPrinter: React.FC = () => {
                 <div className="order-number">{carton.shipment_id}</div>
               </div>
 
+              <div className="order-section">
+                <div className="order-title">PO No Delivery Order</div>
+                <div className="order-number">{carton.po_no_delivery_order}</div>
+              </div>
+
+              {/* <div className="grid-section">
+                <div className="grid-left">
+                  <div className="order-title">Order No. / Shipment ID.</div>
+                  <div className="order-number">{carton.shipment_id}</div>
+                </div>
+                <div className="grid-right">
+                  <div className="order-title">PO No Delivery Order </div>
+                  <div className="order-number">{carton.po_no_delivery_order}</div>
+                </div>
+              </div> */}
+
               {/* Grid Section - Qty and Case Number */}
               <div className="grid-section">
                 <div className="grid-left">
@@ -299,7 +318,8 @@ const CartonLabelPrinter: React.FC = () => {
                   <div className="grid-value">{carton.total_quantity}</div>
                 </div>
                 <div className="grid-right">
-                  <div className="grid-label">Carton <span className="case-number">{carton.pack_ctn_no} of {totalCartons}</span></div>
+                  <div className="grid-label">Carton </div>
+                  <div className="grid-value">{carton.pack_ctn_no} of {totalCartons}</div>
                 </div>
               </div>
 
